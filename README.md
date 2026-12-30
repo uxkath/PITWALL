@@ -1,18 +1,9 @@
-# Pitwall — Split Project
+# Pitwall — GitHub Pages Ready
 
-This folder contains the cleaned Pitwall app split into manageable files for GitHub and easy editing.
+All files sit in the **root folder** (no subfolders), so you can upload them straight to GitHub and GitHub Pages runs `index.html` immediately with zero build step.
 
-## Structure
-- `index.html` — HTML markup shell (~960 lines)
-- `styles/` — Stylesheets split into 3 files (~3,000 lines each)
-- `js/` — Application code split into 5 files (~1,100–2,900 lines each)
-- `build.py` — Zero-dependency bundler that builds `dist/pitwall.html`
-
-## Build a Single Preview HTML
-```bash
-python3 build.py
-```
-This outputs a single self-contained file at `dist/pitwall.html` (ready to open in any browser or preview in Canvas).
-
-## Note
-Because the original app shares one script scope (`(function () { ... })();`), **edit the files in `js/` and run `python3 build.py`** rather than opening `index.html` directly without bundling.
+## Files
+- `index.html` — Page structure and direct links to the CSS & JS files
+- `01-theme-and-base.css`, `02-layout-and-views.css`, `03-components-and-overrides.css`
+- `01-data-and-hydration.js` … `05-overlays-and-events.js`
+- `build.py` — Optional script (`python3 build.py`) to bundle everything back into one single HTML file (`dist/pitwall.html`)

@@ -2900,7 +2900,6 @@ ${taskNames}` : ""}</title>
           autoOpenTimer = setTimeout(openGarageWallIntro, 2000);
         }
       });
-    })();
   
       document.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter" && ev.target && ev.target.id === "sessionSubtaskInput") {

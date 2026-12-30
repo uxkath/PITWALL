@@ -1,26 +1,15 @@
 #!/usr/bin/env python3
-"""Zero-dependency bundler: stitches styles/*.css and js/*.js into dist/pitwall.html."""
+"""Zero-dependency bundler: builds a single self-contained dist/pitwall.html."""
 import os
 import re
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
-CSS_FILES = [
-    "styles/01-theme-and-base.css",
-    "styles/02-layout-and-views.css",
-    "styles/03-components-and-overrides.css",
-]
+CSS_FILES = ['01-theme-and-base.css', '02-layout-and-views.css', '03-components-and-overrides.css']
+JS_FILES = ['01-data-and-hydration.js', '02-state-and-chrome.js', '03-championship-and-circuit.js', '04-render-views.js', '05-overlays-and-events.js']
 
-JS_FILES = [
-    "js/01-data-and-hydration.js",
-    "js/02-state-and-chrome.js",
-    "js/03-championship-and-circuit.js",
-    "js/04-render-views.js",
-    "js/05-overlays-and-events.js",
-]
-
-def read(rel):
-    with open(os.path.join(ROOT, rel), "r", encoding="utf-8") as f:
+def read(name):
+    with open(os.path.join(ROOT, name), "r", encoding="utf-8") as f:
         return f.read()
 
 def main():
@@ -31,20 +20,8 @@ def main():
     style_block = '<style>' + css + "</style>"
     js_block = '<script>' + js + "</script>"
 
-    html = re.sub(
-        r"\n  <!-- @BUILD_CSS -->.*?<!-- @/BUILD_CSS -->\n",
-        lambda _: style_block,
-        html,
-        count=1,
-        flags=re.S,
-    )
-    html = re.sub(
-        r"<!-- @BUILD_JS -->.*?<!-- @/BUILD_JS -->",
-        lambda _: js_block,
-        html,
-        count=1,
-        flags=re.S,
-    )
+    html = re.sub(r"\n  <!-- @BUILD_CSS -->.*?<!-- @/BUILD_CSS -->\n", lambda _: style_block, html, count=1, flags=re.S)
+    html = re.sub(r"<!-- @BUILD_JS -->.*?<!-- @/BUILD_JS -->", lambda _: js_block, html, count=1, flags=re.S)
 
     out_dir = os.path.join(ROOT, "dist")
     os.makedirs(out_dir, exist_ok=True)
