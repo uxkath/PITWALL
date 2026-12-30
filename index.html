@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PITWALL // 2026 F1 Race-Strategy &amp; Focus HUD</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,800;1,900&family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,600;1,700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Instrument+Sans:wght@400;500;600;700&family=Michroma&family=Yellowtail&family=Zen+Dots&display=swap"
+    rel="stylesheet"
+  />
+  
+  <!-- @BUILD_CSS -->
+  <link rel="stylesheet" href="styles/01-theme-and-base.css">
+  <link rel="stylesheet" href="styles/02-layout-and-views.css">
+  <link rel="stylesheet" href="styles/03-components-and-overrides.css">
+  <!-- @/BUILD_CSS -->
+
+</head>
+<body class="garage-unlit">
+  <!-- Full-Screen Brushed Metal Silver Garage Wall Intro (#intro-splash) -->
+  <div
+    id="intro-splash"
+    role="button"
+    tabindex="0"
+    aria-label="F1 Pit Wall — Tap to Open Garage"
+  >
+    <div id="intro-door-left" class="intro-metal-door" aria-hidden="true"></div>
+    <div id="intro-door-right" class="intro-metal-door" aria-hidden="true"></div>
+    <div class="intro-center-seam" aria-hidden="true"></div>
+    <div class="intro-metal-sheen" aria-hidden="true"></div>
+
+    <div id="intro-title-lockup">
+      <span class="intro-bracket tl" aria-hidden="true"></span>
+      <span class="intro-bracket tr" aria-hidden="true"></span>
+      <span class="intro-bracket bl" aria-hidden="true"></span>
+      <span class="intro-bracket br" aria-hidden="true"></span>
+
+      <div class="intro-f1-logo-box" aria-hidden="true">
+        <img
+          class="intro-f1-logo-img"
+          src="https://upload.wikimedia.org/wikipedia/commons/f/f2/New_era_F1_logo.png?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=thumbnail_unscaled&_=20171130223939"
+          alt="Formula 1"
+          onerror="this.style.display='none';"
+        />
+      </div>
+
+      <div class="intro-laser-divider" aria-hidden="true"></div>
+
+      <h1 class="intro-delta-chaser" data-text="PIT WALL" style="opacity:1; color:#ffffff;">PIT WALL</h1>
+
+      <div class="intro-tap-cue">
+        <span class="intro-tap-dot" aria-hidden="true"></span>
+        <span>ENTER GARAGE</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="garage-backdrop" aria-hidden="true"></div>
+  <div id="garage-lights-overlay" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <aside class="sidebar-rail" id="sidebarRail" aria-label="Primary Navigation">
+      <div>
+        <div class="sidebar-driver-preview" id="sidebarDriverPreview" data-action="nav" data-view="paddock" role="button" tabindex="0" aria-label="Open Paddock" title="Open Paddock">
+          <div class="driver-id-avatar">
+            <img id="sidebarDriverImg" referrerpolicy="no-referrer" src="" alt="Active Driver ID" />
+            <span class="driver-id-fallback" id="sidebarDriverFallback" style="display:none;">ANT</span>
+          </div>
+          <div class="driver-id-details">
+            <div class="driver-id-badge-row" id="sidebarDriverBadge">ANT · #12</div>
+            <div class="driver-id-name" id="sidebarDriverName">Kimi Antonelli</div>
+            <div class="driver-id-team-sub" id="sidebarDriverTeamSub">Mercedes</div>
+          </div>
+        </div>
+
+        <nav class="rail-nav-list" aria-label="Workspace Views">
+          <div class="rail-active-indicator" id="railActiveIndicator" aria-hidden="true"></div>
+          <button type="button" class="nav-item-btn" id="railStrategyNavBtn" data-action="nav" data-view="strategy">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="3" width="16" height="15" rx="2"></rect>
+              <line x1="12" y1="18" x2="12" y2="22"></line>
+              <line x1="8" y1="22" x2="16" y2="22"></line>
+              <line x1="7" y1="7" x2="17" y2="7"></line>
+              <line x1="7" y1="11" x2="14" y2="11"></line>
+            </svg>
+            <span>STRATEGY</span>
+          </button>
+
+          <button type="button" class="nav-item-btn" data-action="nav" data-view="cockpit">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <circle cx="12" cy="12" r="2.5"></circle>
+              <line x1="3.5" y1="10.5" x2="9.5" y2="11.5"></line>
+              <line x1="20.5" y1="10.5" x2="14.5" y2="11.5"></line>
+              <line x1="12" y1="14.5" x2="12" y2="21"></line>
+            </svg>
+            <span>COCKPIT</span>
+            <span class="live-dot-badge" id="railLiveDot"></span>
+          </button>
+
+          <button type="button" class="nav-item-btn" data-action="nav" data-view="championship">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+              <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+              <path d="M4 22h16"></path>
+              <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+              <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+              <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+            </svg>
+            <span>CHAMPIONSHIP</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="rail-footer">
+        <button type="button" class="btn-vsc-live" id="vscToggleBtn" data-action="toggle-vsc" aria-pressed="false">
+          <span class="vsc-live-top">
+            <span class="vsc-live-tag">VSC</span>
+            <span class="vsc-live-status">
+              <span class="vsc-live-dot" aria-hidden="true"></span>
+              <span id="vscLiveStatusText">STANDBY</span>
+            </span>
+          </span>
+          <span class="vsc-live-title">VIRTUAL SAFETY CAR</span>
+          <span class="vsc-live-sub" id="vscLiveSubText" style="display:none;">HOLD LAP · FREEZE TIMERS</span>
+        </button>
+        <button type="button" class="btn-hud btn-hud-sm" data-action="open-settings-modal" style="width:100%;">
+          <span>⚙</span>
+          <span>SETTINGS</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-workspace">
+      <!-- Continuous Single-Page Strategy View: Tyre Stints first, Battery Management directly below -->
+      <section class="view-panel" id="view-strategy" aria-label="Strategy">
+        <div class="tab-page-header-plate">
+          <h1 class="tab-page-header-title">Strategy</h1>
+        </div>
+
+        <div class="rail-subnav-group strategy-page-subtabs" id="strategySubnavDropdown" role="group" aria-label="Strategy Sections">
+          <button type="button" class="rail-subnav-btn active" data-action="scroll-strategy-section" data-target="strategy-battery-management">ENERGY CARDS</button>
+          <button type="button" class="rail-subnav-btn" data-action="scroll-strategy-section" data-target="strategy-tyre-stints">FOCUS TYRES</button>
+          <button type="button" class="rail-subnav-btn" data-action="scroll-strategy-section" data-target="strategy-circuit-lap">TIME CIRCUIT</button>
+        </div>
+
+        <div class="strategy-mobile-subnav" id="strategyMobileSubnav" role="tablist" aria-label="Strategy Sections">
+          <button type="button" class="strategy-mobile-btn active" data-action="select-mobile-strategy" data-target="strategy-battery-management">ENERGY</button>
+          <button type="button" class="strategy-mobile-btn" data-action="select-mobile-strategy" data-target="strategy-tyre-stints">TYRES</button>
+          <button type="button" class="strategy-mobile-btn" data-action="select-mobile-strategy" data-target="strategy-circuit-lap">TIME CIRCUIT</button>
+        </div>
+
+        <div class="vsc-status-banner" id="vscStatusBanner" role="status">
+          <span>⚠ VIRTUAL SAFETY CAR DEPLOYED — ALL RECORDING PAUSED</span>
+          <button type="button" class="btn-hud btn-hud-sm" data-action="toggle-vsc">RESUME TRACK</button>
+        </div>
+
+        <div class="strategy-continuous-stack">
+          <div class="glass-panel strategy-section-anchor is-mobile-active" id="strategy-battery-management" style="padding:18px;">
+            <div class="battery-panel-header-row" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
+              <h2 style="margin:0; font-family:var(--font-display); font-size:21px; font-weight:700;">Energy Cards</h2>
+              <button type="button" class="btn-hud btn-hud-sm btn-hud-accent" id="strategyNewCardBtn" data-action="open-new-task" data-tab="strategy">+ CREATE TASK CARD</button>
+            </div>
+
+            <div id="strategyDeckShowcase">
+              <div style="display:flex; flex-direction:column; align-items:flex-start; gap:10px; margin-bottom:14px;">
+                <div class="deck-umbrella-tabs" role="tablist" aria-label="Deploy and Recharge Tabs">
+                  <button type="button" role="tab" class="deck-umbrella-tab active" data-action="switch-deck-tab" data-tab="DRIVE" aria-selected="true">DEPLOY</button>
+                  <button type="button" role="tab" class="deck-umbrella-tab" data-action="switch-deck-tab" data-tab="RECHARGE" aria-selected="false">RECHARGE</button>
+                </div>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; flex-wrap:wrap;">
+                  <div class="mode-filter-pills" id="deckModeFilterPills" role="group" aria-label="Filter Mode Badges"></div>
+                  <div class="deck-pagination-bar" id="strategyDeckPagination" style="display:none;"></div>
+                </div>
+              </div>
+
+              <div class="cards-deck-grid" id="strategyCardsGrid"></div>
+            </div>
+          </div>
+
+          <div class="glass-panel strategy-section-anchor" id="strategy-tyre-stints" style="padding:20px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+              <div style="display:flex; align-items:center; gap:10px;">
+                <h2 style="margin:0; font-family:var(--font-display); font-size:21px; font-weight:700;">Focus Tyres</h2>
+                <span id="tyrePlanCountPill" class="tyre-spec-chip">0/24H</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <button type="button" class="btn-hud btn-hud-sm" data-action="clear-stint-selection">CLEAR</button>
+              </div>
+            </div>
+
+            <div id="tyreLiveStintGraphic"></div>
+            <div id="tyrePresetPickerRow" class="tyre-preset-grid" role="group" aria-label="Focus Tyre Presets"></div>
+
+            <button type="button" class="tyre-custom-toggle" id="tyreCustomToggleBtn" data-action="toggle-tyre-customizer" aria-expanded="false">
+              <span>CUSTOMIZE HOURS</span>
+              <span id="tyreCustomToggleChevron">▸</span>
+            </button>
+
+            <div class="tyre-custom-drawer" id="tyreCustomDrawer" hidden>
+              <div id="tyreCompoundSelectorRow" class="tyre-compound-grid" role="group" aria-label="Select Tyre Compound"></div>
+              <div class="stint-hours-grid" id="stintHoursGrid" style="margin-top:16px;"></div>
+            </div>
+          </div>
+
+          <div class="glass-panel strategy-section-anchor" id="strategy-circuit-lap" style="padding:18px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+              <div>
+                <h2 style="margin:0; font-family:var(--font-display); font-size:21px; font-weight:700;">Time Circuit</h2>
+              </div>
+
+            </div>
+
+
+            <div class="circuit-forecast-strip" id="circuitForecastStrip"></div>
+
+            <div class="circuit-grid-layout">
+              <div class="circuit-svg-stage">
+                <div class="circuit-zoom-controls" aria-label="Circuit Map Zoom Controls">
+                  <button type="button" class="circuit-zoom-btn" data-action="circuit-zoom-out" title="Zoom Out" aria-label="Zoom Out">−</button>
+                  <button type="button" class="circuit-zoom-btn" data-action="circuit-zoom-reset" id="circuitZoomResetBtn" title="Reset Zoom">100%</button>
+                  <button type="button" class="circuit-zoom-btn" data-action="circuit-zoom-in" title="Zoom In" aria-label="Zoom In">+</button>
+                </div>
+                <div class="circuit-svg-viewport" id="circuitSvgViewport">
+                  <svg id="dayCircuitSvg" viewBox="56 -18 540 314" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" style="display:block; width:100%; height:100%;" aria-label="24-Hour Time Circuit Map">
+                  <defs>
+                    <filter id="circuitGlow" x="-20%" y="-20%" width="140%" height="140%">
+                      <feGaussianBlur stdDeviation="3" result="blur" />
+                      <feMerge>
+                        <feMergeNode in="blur" />
+                        <feMergeNode in="SourceGraphic" />
+                      </feMerge>
+                    </filter>
+                  </defs>
+                  <!-- Base asphalt (rhythm-shaped: straights for focus, technical corners for lunch & sleep) -->
+                  <path
+                    id="f1CircuitTrackPath"
+                    d="M 233.4 50.2 Q 245.0 58.0 256.5 66.0 L 296.5 94.0 Q 308.0 102.0 307.3 116.0 L 306.7 130.0 Q 306.0 144.0 316.4 153.4 L 337.6 172.6 Q 348.0 182.0 335.6 188.5 L 310.4 201.5 Q 298.0 208.0 311.4 212.2 L 348.6 223.8 Q 362.0 228.0 372.9 219.2 L 479.1 132.8 Q 490.0 124.0 479.1 115.3 L 449.7 91.8 Q 440.0 84.0 443.2 72.0 L 444.8 66.0 Q 448.0 54.0 459.8 57.9 L 501.7 71.6 Q 515.0 76.0 523.1 87.4 L 543.9 116.6 Q 552.0 128.0 551.2 142.0 L 548.8 186.0 Q 548.0 200.0 535.1 205.4 L 502.9 218.6 Q 490.0 224.0 476.1 225.4 L 423.3 230.8 Q 412.0 232.0 404.0 240.0 L 400.0 244.0 Q 392.0 252.0 381.5 247.8 L 365.0 241.2 Q 352.0 236.0 340.4 243.9 L 319.6 258.1 Q 308.0 266.0 298.1 256.1 L 275.9 233.9 Q 266.0 224.0 253.2 218.3 L 104.8 151.7 Q 92.0 146.0 100.4 134.8 L 113.6 117.2 Q 122.0 106.0 132.8 97.1 L 158.2 76.1 Q 168.0 68.0 160.8 57.6 L 157.2 52.4 Q 150.0 42.0 160.9 35.7 L 175.9 27.0 Q 188.0 20.0 199.6 27.8 Z"
+                    fill="none"
+                    stroke="#090a0d"
+                    stroke-width="14"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <!-- 3 Sector colored arcs (7h / 7h / 10h dash lengths computed dynamically via JS) -->
+                  <path id="circuitSectorArc1" d="M 233.4 50.2 Q 245.0 58.0 256.5 66.0 L 296.5 94.0 Q 308.0 102.0 307.3 116.0 L 306.7 130.0 Q 306.0 144.0 316.4 153.4 L 337.6 172.6 Q 348.0 182.0 335.6 188.5 L 310.4 201.5 Q 298.0 208.0 311.4 212.2 L 348.6 223.8 Q 362.0 228.0 372.9 219.2 L 479.1 132.8 Q 490.0 124.0 479.1 115.3 L 449.7 91.8 Q 440.0 84.0 443.2 72.0 L 444.8 66.0 Q 448.0 54.0 459.8 57.9 L 501.7 71.6 Q 515.0 76.0 523.1 87.4 L 543.9 116.6 Q 552.0 128.0 551.2 142.0 L 548.8 186.0 Q 548.0 200.0 535.1 205.4 L 502.9 218.6 Q 490.0 224.0 476.1 225.4 L 423.3 230.8 Q 412.0 232.0 404.0 240.0 L 400.0 244.0 Q 392.0 252.0 381.5 247.8 L 365.0 241.2 Q 352.0 236.0 340.4 243.9 L 319.6 258.1 Q 308.0 266.0 298.1 256.1 L 275.9 233.9 Q 266.0 224.0 253.2 218.3 L 104.8 151.7 Q 92.0 146.0 100.4 134.8 L 113.6 117.2 Q 122.0 106.0 132.8 97.1 L 158.2 76.1 Q 168.0 68.0 160.8 57.6 L 157.2 52.4 Q 150.0 42.0 160.9 35.7 L 175.9 27.0 Q 188.0 20.0 199.6 27.8 Z" fill="none" stroke="#EF1A2D" stroke-width="3.5" stroke-linecap="round" opacity="0.96" />
+                  <path id="circuitSectorArc2" d="M 233.4 50.2 Q 245.0 58.0 256.5 66.0 L 296.5 94.0 Q 308.0 102.0 307.3 116.0 L 306.7 130.0 Q 306.0 144.0 316.4 153.4 L 337.6 172.6 Q 348.0 182.0 335.6 188.5 L 310.4 201.5 Q 298.0 208.0 311.4 212.2 L 348.6 223.8 Q 362.0 228.0 372.9 219.2 L 479.1 132.8 Q 490.0 124.0 479.1 115.3 L 449.7 91.8 Q 440.0 84.0 443.2 72.0 L 444.8 66.0 Q 448.0 54.0 459.8 57.9 L 501.7 71.6 Q 515.0 76.0 523.1 87.4 L 543.9 116.6 Q 552.0 128.0 551.2 142.0 L 548.8 186.0 Q 548.0 200.0 535.1 205.4 L 502.9 218.6 Q 490.0 224.0 476.1 225.4 L 423.3 230.8 Q 412.0 232.0 404.0 240.0 L 400.0 244.0 Q 392.0 252.0 381.5 247.8 L 365.0 241.2 Q 352.0 236.0 340.4 243.9 L 319.6 258.1 Q 308.0 266.0 298.1 256.1 L 275.9 233.9 Q 266.0 224.0 253.2 218.3 L 104.8 151.7 Q 92.0 146.0 100.4 134.8 L 113.6 117.2 Q 122.0 106.0 132.8 97.1 L 158.2 76.1 Q 168.0 68.0 160.8 57.6 L 157.2 52.4 Q 150.0 42.0 160.9 35.7 L 175.9 27.0 Q 188.0 20.0 199.6 27.8 Z" fill="none" stroke="#00AEEF" stroke-width="3.5" stroke-linecap="round" opacity="0.96" />
+                  <path id="circuitSectorArc3" d="M 233.4 50.2 Q 245.0 58.0 256.5 66.0 L 296.5 94.0 Q 308.0 102.0 307.3 116.0 L 306.7 130.0 Q 306.0 144.0 316.4 153.4 L 337.6 172.6 Q 348.0 182.0 335.6 188.5 L 310.4 201.5 Q 298.0 208.0 311.4 212.2 L 348.6 223.8 Q 362.0 228.0 372.9 219.2 L 479.1 132.8 Q 490.0 124.0 479.1 115.3 L 449.7 91.8 Q 440.0 84.0 443.2 72.0 L 444.8 66.0 Q 448.0 54.0 459.8 57.9 L 501.7 71.6 Q 515.0 76.0 523.1 87.4 L 543.9 116.6 Q 552.0 128.0 551.2 142.0 L 548.8 186.0 Q 548.0 200.0 535.1 205.4 L 502.9 218.6 Q 490.0 224.0 476.1 225.4 L 423.3 230.8 Q 412.0 232.0 404.0 240.0 L 400.0 244.0 Q 392.0 252.0 381.5 247.8 L 365.0 241.2 Q 352.0 236.0 340.4 243.9 L 319.6 258.1 Q 308.0 266.0 298.1 256.1 L 275.9 233.9 Q 266.0 224.0 253.2 218.3 L 104.8 151.7 Q 92.0 146.0 100.4 134.8 L 113.6 117.2 Q 122.0 106.0 132.8 97.1 L 158.2 76.1 Q 168.0 68.0 160.8 57.6 L 157.2 52.4 Q 150.0 42.0 160.9 35.7 L 175.9 27.0 Q 188.0 20.0 199.6 27.8 Z" fill="none" stroke="#FFD100" stroke-width="3.5" stroke-linecap="round" opacity="0.96" />
+                  <!-- Start/Finish line aligned to Sector 1 start (5AM) -->
+                  <line id="circuitStartFinishLine" x1="255.2" y1="43.1" x2="234.8" y2="72.9" stroke="#ffffff" stroke-width="3" stroke-dasharray="4 3" />
+                  <!-- 24 Minisector nodes rendered here -->
+                  <g id="circuitMinisectorNodes"></g>
+                  </svg>
+                </div>
+                <div class="circuit-stage-legend">
+                  <div class="circuit-sector-pills" id="circuitSectorPills"></div>
+                  <div class="circuit-tyre-legend" id="circuitTyreLegend">
+                    <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:8px; height:8px; border-radius:999px; border:2.5px solid #EF4444; display:inline-block;"></span>S</span>
+                    <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:8px; height:8px; border-radius:999px; border:2.5px solid #FACC15; display:inline-block;"></span>M</span>
+                    <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:8px; height:8px; border-radius:999px; border:2.5px solid #F8FAFC; display:inline-block;"></span>H</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="circuit-drawer-box" id="circuitMinisectorDrawer"></div>
+              <div class="circuit-filled-summary" id="circuitFilledSummary"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view-panel" id="view-cockpit" aria-label="Cockpit Telemetry">
+        <div class="tab-page-header-plate">
+          <h1 class="tab-page-header-title">Cockpit</h1>
+        </div>
+
+        <div class="lap-goal-card" id="lapGoalCard" style="display:none;"></div>
+
+        <div class="cockpit-shell">
+          <canvas id="cockpitTrackCanvas" class="cockpit-track-canvas" aria-hidden="true"></canvas>
+          <video id="cockpitBgVideo" class="cockpit-bg-video" loop muted playsinline webkit-playsinline preload="auto" aria-hidden="true"></video>
+          <img id="cockpitBgGif" class="cockpit-bg-gif" alt="" aria-hidden="true" />
+          <div id="cockpitBgVideoScrim" class="cockpit-bg-video-scrim" aria-hidden="true"></div><div id="cockpitBgVideoPausedHint" style="display:none; position:absolute; top:14px; left:50%; transform:translateX(-50%); z-index:3; pointer-events:none; font-family:var(--font-mono); font-size:10px; font-weight:700; letter-spacing:0.04em; padding:4px 10px; border-radius:999px; background:rgba(9,13,22,0.72); border:1px solid rgba(148,163,184,0.35); color:#e2e8f0;">VIDEO PAUSED · ENGAGE TO PLAY</div>
+
+
+          <div class="cockpit-top-left-hud" id="cockpitTopLeftHud">
+            <div class="cockpit-mini-goal-card" id="cockpitMiniGoalCard"></div>
+            <div class="cockpit-mini-circuit-card" id="cockpitMiniCircuitCard" data-action="nav" data-view="strategy" title="Open Time Circuit in Strategy">
+              <div class="cockpit-mini-goal-head" style="margin-bottom:4px;">
+                <span class="cockpit-mini-circuit-name" id="cockpitMiniCircuitLabel">TIME CIRCUIT</span>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <span class="mono-kicker" id="cockpitMiniLiveTime" style="display:none;">LIVE · 24H</span>
+                  <button type="button" class="cockpit-mini-collapse-btn" id="cockpitMiniCircuitToggleBtn" data-action="toggle-cockpit-circuit" aria-expanded="true" title="Minimize circuit map">−</button>
+                </div>
+              </div>
+              <svg class="cockpit-mini-circuit-svg" id="cockpitMiniCircuitSvg" viewBox="76 8 498 272" aria-label="Mini Time Circuit Map">
+                <path id="cockpitMiniBasePath" fill="none" stroke="rgba(15, 23, 42, 0.9)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+                <path id="cockpitMiniArc1" fill="none" stroke="#EF1A2D" stroke-width="3.5" stroke-linecap="round" opacity="0.92" />
+                <path id="cockpitMiniArc2" fill="none" stroke="#00AEEF" stroke-width="3.5" stroke-linecap="round" opacity="0.92" />
+                <path id="cockpitMiniArc3" fill="none" stroke="#FFD100" stroke-width="3.5" stroke-linecap="round" opacity="0.92" />
+                <line id="cockpitMiniSfLine" stroke="#ffffff" stroke-width="2.5" stroke-dasharray="4 3" />
+                <g id="cockpitMiniNodes"></g>
+                <g id="cockpitMiniCarMarker"></g>
+              </svg>
+            </div>
+          </div>
+
+          <button type="button" class="cockpit-timeline-toggle" id="cockpitTimelineToggleBtn" data-action="toggle-cockpit-timeline" aria-expanded="true">TIMELINE ›</button>
+          <div class="cockpit-hero-cards-strip" id="cockpitHeroCardsStrip" aria-label="Time Circuit Task Cards"></div>
+
+          <div class="halo-arch-stage" style="margin-top:auto; margin-bottom:-14px; transform:translateY(16px);">
+            <svg class="halo-arch-svg" viewBox="0 0 980 335" aria-label="Curved F1 Halo Telemetry HUD">
+              <defs>
+                <linearGradient id="haloArmGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="rgba(10, 16, 28, 0.92)" />
+                  <stop offset="50%" stop-color="rgba(22, 34, 54, 0.88)" />
+                  <stop offset="100%" stop-color="rgba(10, 16, 28, 0.92)" />
+                </linearGradient>
+                <linearGradient id="haloPodLabelGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="rgba(14, 165, 233, 0.34)" />
+                  <stop offset="50%" stop-color="rgba(56, 189, 248, 0.22)" />
+                  <stop offset="100%" stop-color="rgba(14, 165, 233, 0.34)" />
+                </linearGradient>
+                <linearGradient id="cockpitArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#10b981" />
+                  <stop offset="55%" stop-color="var(--team-color)" />
+                  <stop offset="100%" stop-color="#38bdf8" />
+                </linearGradient>
+                <radialGradient id="haloCenterGlow" cx="50%" cy="45%" r="55%">
+                  <stop offset="0%" stop-color="rgba(28, 44, 68, 0.82)" />
+                  <stop offset="100%" stop-color="rgba(6, 10, 18, 0.95)" />
+                </radialGradient>
+                <linearGradient id="haloLeftWingFill" x1="100%" y1="0%" x2="0%" y2="55%">
+                  <stop offset="0%" stop-color="rgba(14, 22, 38, 0.90)" />
+                  <stop offset="65%" stop-color="rgba(11, 18, 32, 0.72)" />
+                  <stop offset="92%" stop-color="rgba(11, 18, 32, 0.22)" />
+                  <stop offset="100%" stop-color="rgba(11, 18, 32, 0)" />
+                </linearGradient>
+                <linearGradient id="haloLeftWingStroke" x1="100%" y1="0%" x2="0%" y2="55%">
+                  <stop offset="0%" stop-color="rgba(255, 255, 255, 0.34)" />
+                  <stop offset="55%" stop-color="rgba(255, 255, 255, 0.22)" />
+                  <stop offset="88%" stop-color="rgba(255, 255, 255, 0.06)" />
+                  <stop offset="100%" stop-color="rgba(255, 255, 255, 0)" />
+                </linearGradient>
+                <linearGradient id="haloRightWingFill" x1="0%" y1="0%" x2="100%" y2="55%">
+                  <stop offset="0%" stop-color="rgba(14, 22, 38, 0.90)" />
+                  <stop offset="65%" stop-color="rgba(11, 18, 32, 0.72)" />
+                  <stop offset="92%" stop-color="rgba(11, 18, 32, 0.22)" />
+                  <stop offset="100%" stop-color="rgba(11, 18, 32, 0)" />
+                </linearGradient>
+                <linearGradient id="haloRightWingStroke" x1="0%" y1="0%" x2="100%" y2="55%">
+                  <stop offset="0%" stop-color="rgba(255, 255, 255, 0.34)" />
+                  <stop offset="55%" stop-color="rgba(255, 255, 255, 0.22)" />
+                  <stop offset="88%" stop-color="rgba(255, 255, 255, 0.06)" />
+                  <stop offset="100%" stop-color="rgba(255, 255, 255, 0)" />
+                </linearGradient>
+                <linearGradient id="haloVisorFade" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="rgba(226, 244, 255, 0)" />
+                  <stop offset="18%" stop-color="rgba(226, 244, 255, 0.42)" />
+                  <stop offset="50%" stop-color="rgba(226, 244, 255, 0.78)" />
+                  <stop offset="82%" stop-color="rgba(226, 244, 255, 0.42)" />
+                  <stop offset="100%" stop-color="rgba(226, 244, 255, 0)" />
+                </linearGradient>
+                <path id="haloRightGearsTitlePath" d="M 744 142 Q 828 164 904 218" />
+                <path id="haloRightRpmLabelPath" d="M 734 190 Q 822 214 900 272" />
+              </defs>
+
+              <!-- Tight glowing visor dome arching cleanly above the center dial -->
+              <path
+                d="M 36 220 C 170 110 315 88 395 56 C 435 40 460 20 490 20 C 520 20 545 40 585 56 C 665 88 810 110 944 220"
+                fill="none"
+                stroke="url(#haloVisorFade)"
+                stroke-width="1.4"
+                stroke-linecap="round"
+              />
+
+              <!-- Module 1: Left Wing Panel (continuous Halo arch + R=166 concentric inner edge) -->
+              <path
+                d="M 16 260 Q 152 134 320.9 109.8 Q 332.9 106.8 329.9 117.8 A 166 166 0 0 0 331.4 183.8 Q 334.4 194.8 322.4 191.8 Q 170 218 54 316 Z"
+                fill="url(#haloLeftWingFill)"
+                stroke="none"
+              />
+              <path
+                d="M 16 260 Q 152 134 320.9 109.8 Q 332.9 106.8 329.9 117.8 A 166 166 0 0 0 331.4 183.8 Q 334.4 194.8 322.4 191.8 Q 170 218 54 316"
+                fill="none"
+                stroke="url(#haloLeftWingStroke)"
+                stroke-width="1.1"
+                stroke-linecap="round"
+              />
+              <g id="haloLeftSectorsGroup"></g>
+
+
+              <!-- Module 2: Left Side Pod (RECHARGE + 10 radial segments + angled BRAKE) -->
+              <g id="haloLeftPodGroup"></g>
+              <g id="haloErsRadialGroup"></g>
+              <text x="348" y="232" text-anchor="middle" fill="rgba(241, 245, 249, 0.92)" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="10" letter-spacing="0.9">BRAKE</text>
+
+              <!-- Module 3: Center Dial with Thin Outer Rim & Open Bottom Battery Cutout -->
+              <circle cx="490" cy="148" r="93" fill="url(#haloCenterGlow)" />
+              <path
+                d="M 446 230 A 93 93 0 1 1 534 230"
+                fill="none"
+                stroke="rgba(255, 255, 255, 0.34)"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              />
+              <path
+                d="M 448.4 226.7 A 88 88 0 1 1 531.6 226.7"
+                fill="none"
+                stroke="rgba(255, 255, 255, 0.11)"
+                stroke-width="5.5"
+                stroke-linecap="round"
+              />
+              <path
+                d="M 452.5 220 A 81 81 0 1 1 527.5 220"
+                fill="none"
+                stroke="rgba(255, 255, 255, 0.09)"
+                stroke-width="1.1"
+                stroke-dasharray="3 5"
+                stroke-linecap="round"
+              />
+              <path
+                id="cockpitArcProgress"
+                d="M 448.4 226.7 A 88 88 0 1 1 531.6 226.7"
+                fill="none"
+                stroke="url(#cockpitArcGrad)"
+                stroke-width="5.5"
+                stroke-linecap="round"
+                stroke-dasharray="456"
+                stroke-dashoffset="456"
+              />
+              <!-- Bottom Cutout Battery Silhouette with Right Terminal Nub -->
+              <rect x="454" y="226" width="68" height="22" rx="4" fill="#0b1322" stroke="#38bdf8" stroke-width="1.5" />
+              <rect x="522" y="232" width="4" height="10" rx="1.5" fill="#38bdf8" />
+              <text id="haloCenterErsBadge" x="488" y="241" text-anchor="middle" fill="#e0f2fe" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="11">⚡ 84%</text>
+
+              <!-- Module 4: Right Side Pod (DEPLOY + 10 radial segments + angled THROTTLE) -->
+              <g id="haloRightPodGroup"></g>
+              <g id="haloPaceRadialGroup"></g>
+              <text x="632" y="232" text-anchor="middle" fill="rgba(241, 245, 249, 0.92)" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="10" letter-spacing="0.9">THROTTLE</text>
+
+              <!-- Module 5: Right Wing Panel (continuous Halo arch + R=166 concentric inner edge) -->
+              <path
+                d="M 964 260 Q 828 134 659.1 109.8 Q 647.1 106.8 650.1 117.8 A 166 166 0 0 1 648.6 183.8 Q 645.6 194.8 657.6 191.8 Q 810 218 926 316 Z"
+                fill="url(#haloRightWingFill)"
+                stroke="none"
+              />
+              <path
+                d="M 964 260 Q 828 134 659.1 109.8 Q 647.1 106.8 650.1 117.8 A 166 166 0 0 1 648.6 183.8 Q 645.6 194.8 657.6 191.8 Q 810 218 926 316"
+                fill="none"
+                stroke="url(#haloRightWingStroke)"
+                stroke-width="1.1"
+                stroke-linecap="round"
+              />
+              <!-- Inner-left ACTIVE AERO (flush inside rounded corner, no border box) -->
+              <g transform="translate(680, 129) rotate(12)">
+                <text x="27" y="13" text-anchor="middle" fill="rgba(226,232,240,0.92)" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="8.5" letter-spacing="0.6">ACTIVE</text>
+                <text x="27" y="23" text-anchor="middle" fill="rgba(226,232,240,0.92)" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="8.5" letter-spacing="0.6">AERO</text>
+                <rect id="haloAeroBar1" x="10" y="31" width="34" height="3.2" rx="1.5" fill="#38bdf8" />
+                <rect id="haloAeroBar2" x="10" y="39" width="34" height="3.2" rx="1.5" fill="rgba(255,255,255,0.28)" />
+              </g>
+              <text fill="rgba(226,232,240,0.88)" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="9" letter-spacing="1.2">
+                <textPath href="#haloRightGearsTitlePath" startOffset="48%" text-anchor="middle">GEARS</textPath>
+              </text>
+              <g id="haloCurvedGearGroup"></g>
+              <path
+                d="M 738 174 Q 828 196 908 256"
+                fill="none"
+                stroke="rgba(255, 255, 255, 0.16)"
+                stroke-width="4"
+                stroke-linecap="round"
+              />
+              <path
+                id="haloRightRpmArc"
+                d="M 738 174 Q 828 196 908 256"
+                fill="none"
+                stroke="var(--team-color)"
+                stroke-width="4"
+                stroke-linecap="round"
+                stroke-dasharray="220"
+                stroke-dashoffset="110"
+              />
+              <text fill="rgba(203, 213, 225, 0.85)" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="9.5" letter-spacing="0.8">
+                <textPath href="#haloRightRpmLabelPath" startOffset="1%">0</textPath>
+              </text>
+              <text fill="rgba(203, 213, 225, 0.85)" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="9.5" letter-spacing="0.8">
+                <textPath href="#haloRightRpmLabelPath" startOffset="48%" text-anchor="middle">RPM x1000</textPath>
+              </text>
+              <text fill="rgba(203, 213, 225, 0.85)" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="9.5" letter-spacing="0.8">
+                <textPath href="#haloRightRpmLabelPath" startOffset="98%" text-anchor="end" id="haloEngineerTextPath">15</textPath>
+              </text>
+            </svg>
+
+            <div class="halo-center-overlay">
+              <div class="halo-center-band-row">
+                <span class="halo-band-ticks">///</span>
+                <div class="halo-center-band" id="haloCenterUpperBand">STANDBY</div>
+                <span class="halo-band-ticks">\\\</span>
+              </div>
+              <div class="cockpit-chrono" id="cockpitChronoDisplay">0:00:00:00</div>
+              <div class="halo-center-mode-pill" id="cockpitDeltaDisplay">OVERTAKE · 0%</div>
+            </div>
+          </div>
+
+          <div class="halo-controls-dock">
+            <div class="glass-panel wheel-controls-panel">
+              <div class="mono-kicker">STINT CONTROLS</div>
+              <div class="wheel-btn-row">
+                <div class="wheel-btn-item">
+                  <button type="button" class="wheel-circle-btn wheel-engage" id="cockpitStartPauseBtn" data-action="hud-toggle-run" aria-label="Engage or Pause">▶</button>
+                  <span class="wheel-btn-label" id="cockpitStartPauseLabel">ENGAGE</span>
+                </div>
+                <div class="wheel-btn-item">
+                  <button type="button" class="wheel-circle-btn wheel-plus" data-action="hud-add-5m" aria-label="Add 5 Minutes">+5M</button>
+                  <span class="wheel-btn-label">+5 MIN</span>
+                </div>
+                <div class="wheel-btn-item">
+                  <button type="button" class="wheel-circle-btn wheel-complete" data-action="hud-complete-task" aria-label="Complete Task">✓</button>
+                  <span class="wheel-btn-label">DONE</span>
+                </div>
+                <div class="wheel-btn-item">
+                  <button type="button" class="wheel-circle-btn wheel-reset" data-action="hud-reset-timer" aria-label="Reset Timer">↺</button>
+                  <span class="wheel-btn-label">RESET</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cockpit-bottom-left-actions">
+            <button type="button" class="btn-hud btn-hud-sm" id="cockpitFullscreenBtn" data-action="toggle-cockpit-fullscreen">⛶ FULLSCREEN</button>
+            <button type="button" class="btn-hud btn-hud-sm" id="cockpitClearVideoBtn" data-action="clear-cockpit-video" style="display:none;" title="Remove custom track video">✕</button>
+            <input type="file" id="cockpitTrackVideoInput" accept="video/*,.mp4,.webm,.mov,.m4v,image/gif,.gif" style="display:none;" />
+          </div>
+        </div>
+      </section>
+
+      <section class="view-panel active" id="view-paddock" aria-label="Paddock Driver and Team Hub">
+        <div class="tab-page-header-plate">
+          <h1 class="tab-page-header-title">Paddock</h1>
+          <div class="section-jump-group">
+            <button type="button" class="btn-hud btn-hud-sm" data-action="replay-ftue">
+              <span>↺</span>
+              <span>ONBOARDING</span>
+            </button>
+            <button type="button" class="btn-hud btn-hud-sm btn-hud-accent" data-action="open-lineup-modal">
+              <span>⇄</span>
+              <span>LINEUP</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="podium-showcase-card f1-driver-hero" id="paddockDriverSection" aria-label="Driver Profile and Telemetry">
+          <div class="f1-hero-pattern" aria-hidden="true"></div>
+          <div class="f1-hero-vignette" aria-hidden="true"></div>
+          <div class="f1-hero-stripe is-top" aria-hidden="true"></div>
+          <div class="f1-hero-stripe is-bottom" aria-hidden="true"></div>
+
+          <div class="f1-hero-stage">
+            <div class="f1-hero-copy">
+              <div class="f1-hero-firstname" id="podiumDriverFirstName">Kimi</div>
+              <h2 class="f1-hero-lastname" id="podiumDriverName">Antonelli</h2>
+              <div class="f1-hero-meta">
+                <span id="podiumDriverCountry">🇮🇹 Italy</span>
+                <span class="f1-hero-sep">|</span>
+                <span id="podiumDriverTeamLabel">Mercedes</span>
+                <span class="f1-hero-sep">|</span>
+                <span id="podiumDriverTla">12</span>
+              </div>
+              <div class="f1-hero-style-pill" id="paddockStyleHeading">Late-Braking Apex Attack</div>
+            </div>
+
+            <div class="f1-hero-visual">
+              <div class="f1-hero-watermark-num" id="podiumWatermarkNum">12</div>
+              <img id="podiumDriverImg" class="f1-hero-portrait" referrerpolicy="no-referrer" src="" alt="Driver Portrait" />
+              <span id="podiumDriverFallback" class="f1-hero-fallback" style="display:none;">#12</span>
+            </div>
+          </div>
+
+          <div class="f1-hero-stats-bar">
+            <div id="paddockDrivingStyleBody"></div>
+          </div>
+        </div>
+
+        <div class="glass-panel f1-team-hero" id="paddockTeamCarSection" aria-label="Team and 2026 Car Showcase">
+          <div class="f1-team-hero-pattern" aria-hidden="true"></div>
+
+          <div class="f1-team-car-stage">
+            <img id="podiumCarImg" referrerpolicy="no-referrer" src="" alt="2026 Constructor Car" class="podium-car-img" />
+            <div id="podiumCarFallback" style="display:none; padding:18px 0 8px; text-align:center;">
+              <svg viewBox="0 0 320 76" width="280" height="66" style="max-width:100%; height:auto;" aria-hidden="true">
+                <path d="M22 52 L58 50 L84 36 L146 32 L176 22 L212 24 L232 38 L286 44 L302 52 L292 58 L24 58 Z" fill="#ffffff" opacity="0.22" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round"/>
+                <circle cx="82" cy="54" r="13" fill="#0f172a" stroke="#e2e8f0" stroke-width="2.5"/>
+                <circle cx="82" cy="54" r="5" fill="#ffffff"/>
+                <circle cx="246" cy="54" r="13" fill="#0f172a" stroke="#e2e8f0" stroke-width="2.5"/>
+                <circle cx="246" cy="54" r="5" fill="#ffffff"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="f1-team-band">
+            <span class="f1-team-band-stripe is-left" aria-hidden="true"></span>
+            <h3 class="f1-team-wordmark" id="podiumTeamFull">Mercedes</h3>
+            <span class="f1-team-band-stripe is-right" aria-hidden="true"></span>
+          </div>
+
+          <div class="f1-team-meta-row">
+            <div class="f1-team-drivers-line" id="podiumTeamDriversLine">George Russell <span class="f1-hero-sep">|</span> Kimi Antonelli</div>
+            <div class="f1-team-logo-row">
+              <div class="f1-team-logo-badge">
+                <img id="podiumTeamLogoImg" referrerpolicy="no-referrer" src="" alt="Constructor Logo" onerror="this.style.display='none';" />
+              </div>
+              <div class="f1-team-spec-pill">
+                <span id="podiumChassisSpecText">W17</span>
+                <span style="opacity:0.45;">·</span>
+                <span id="podiumTeamPtsBadge">148 XP</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="f1-team-footer-glass" id="podiumCarProfile"></div>
+        </div>
+      </section>
+
+      <section class="view-panel" id="view-lineup" aria-label="Driver and Team Lineup">
+        <div class="tab-page-header-plate">
+          <h1 class="tab-page-header-title">Driver &amp; Team</h1>
+          <div class="section-jump-group">
+            <button type="button" class="btn-hud btn-hud-sm" data-action="nav" data-view="paddock">
+              <span>←</span>
+              <span>PADDOCK</span>
+            </button>
+          </div>
+        </div>
+        <div id="lineupPageBody" style="display:flex; flex-direction:column; gap:20px;"></div>
+      </section>
+
+      <section class="view-panel" id="view-championship" aria-label="Championship Calendar and Trophy Room">
+        <div class="tab-page-header-plate">
+          <h1 class="tab-page-header-title">Championship</h1>
+          <div class="section-jump-group">
+            <button type="button" class="btn-hud btn-hud-sm btn-hud-accent" data-action="finish-race-day" title="Resets automatically at 5:00 AM, or tap earlier when you go to sleep">
+              <span>🏁</span>
+              <span>FINISH RACE DAY</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="champ-kpi-grid" id="champKpiGrid"></div>
+
+        <div class="glass-panel" style="padding:22px 24px; margin-bottom:20px;">
+          <div id="champCalendarContainer"></div>
+          <div id="champDayDetail" style="margin-top:16px;"></div>
+        </div>
+
+        <div class="glass-panel" style="padding:22px 24px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px;">
+            <div>
+              <div class="mono-kicker">TROPHY ROOM</div>
+              <h2 style="margin:2px 0 0; font-family:var(--font-display); font-size:20px; font-weight:700;">Awards & Milestones</h2>
+            </div>
+            <span class="mono-kicker" id="champTrophyCountBadge">0 / 8 UNLOCKED</span>
+          </div>
+          <div class="champ-trophy-grid" id="champTrophyGrid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+    <button type="button" class="mobile-nav-btn active" data-action="nav" data-view="paddock" aria-label="Paddock">
+      <span class="mobile-nav-driver-avatar" aria-hidden="true">
+        <img id="mobileNavDriverImg" referrerpolicy="no-referrer" src="" alt="" />
+      </span>
+      <span>PADDOCK</span>
+    </button>
+
+    <button type="button" class="mobile-nav-btn" data-action="nav" data-view="strategy">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="4" y="3" width="16" height="15" rx="2"></rect>
+        <line x1="12" y1="18" x2="12" y2="22"></line>
+        <line x1="8" y1="22" x2="16" y2="22"></line>
+        <line x1="7" y1="7" x2="17" y2="7"></line>
+        <line x1="7" y1="11" x2="14" y2="11"></line>
+      </svg>
+      <span>STRATEGY</span>
+    </button>
+
+    <button type="button" class="mobile-nav-btn is-cockpit-center" data-action="nav" data-view="cockpit" aria-label="Cockpit">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"></circle>
+        <circle cx="12" cy="12" r="2.5"></circle>
+        <line x1="3.5" y1="10.5" x2="9.5" y2="11.5"></line>
+        <line x1="20.5" y1="10.5" x2="14.5" y2="11.5"></line>
+        <line x1="12" y1="14.5" x2="12" y2="21"></line>
+      </svg>
+      <span>COCKPIT</span>
+    </button>
+
+    <button type="button" class="mobile-nav-btn" data-action="nav" data-view="championship">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+        <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+        <path d="M4 22h16"></path>
+        <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+      </svg>
+      <span>CHAMPS</span>
+    </button>
+
+    <button type="button" class="mobile-nav-btn" data-action="open-settings-modal" aria-label="Settings">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+      <span>SETTINGS</span>
+    </button>
+  </nav>
+
+  <aside class="radio-overlay-host" id="radioOverlayHost" aria-label="Team Radio Broadcast Overlay">
+    <button type="button" class="radio-minimized-pill" id="radioMinimizedPill" data-action="expand-radio" title="Expand Team Radio">
+      <span class="pill-mini-bars" id="radioPillBars" aria-hidden="true"></span>
+      <span><span id="radioPillNumber" style="color:var(--team-color); margin-right:4px;">12</span><span id="radioPillDriver" style="color:var(--team-color);">ANTONELLI</span> · RADIO</span>
+      <span style="font-family:var(--font-mono); font-size:10px; opacity:0.85;">▲</span>
+    </button>
+
+    <div class="f1-radio-card" id="teamRadioBox" style="display:none;">
+      <div class="radio-overlay-top-bar">
+        <button type="button" class="radio-icon-btn" id="minimizeRadioBtn" data-action="minimize-radio" title="Minimize to corner pill" aria-label="Minimize Team Radio">—</button>
+      </div>
+
+      <div class="f1-radio-header-row">
+        <div class="f1-radio-driver-num" id="radioDriverNumber">12</div>
+        <div class="f1-radio-header">
+          <div class="f1-radio-surname" id="radioDriverSurname">ANTONELLI</div>
+          <div class="f1-radio-subrow">
+            <span class="f1-radio-crest" id="radioTeamCrest" aria-hidden="true"></span>
+            <span class="f1-radio-word">RADIO</span>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="f1-waveform-bars" id="radioWaveformBars" aria-hidden="true"></div>
+        <div class="f1-waveform-baseline"></div>
+      </div>
+
+      <div class="f1-radio-transcript" id="radioFeedLines"></div>
+
+      <div class="f1-radio-footer">
+        <button type="button" class="radio-ping-btn" id="nextRadioBtn" data-action="next-radio">PING</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Create / Edit Task Card Modal (Drive Modes + Recharge Categories + Optional Domain Tag) -->
+  <div class="modal-backdrop" id="taskModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+    <div class="modal-card">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px;">
+        <h3 id="taskModalTitle" style="margin:0; font-family:var(--font-display); font-size:20px; font-weight:700;">Card</h3>
+        <button type="button" class="btn-hud btn-hud-sm" data-action="close-task-modal">✕</button>
+      </div>
+
+      <form id="taskModalForm" style="display:flex; flex-direction:column; gap:12px;">
+        <div>
+          <label class="mono-kicker" style="display:block; margin-bottom:6px;">CARD TYPE</label>
+          <div class="deck-umbrella-tabs" id="taskModalTypeTabs" role="tablist" aria-label="Task Card Type" style="width:100%;">
+            <button type="button" role="tab" class="deck-umbrella-tab active" data-task-type="DRIVE" aria-selected="true">DEPLOY</button>
+            <button type="button" role="tab" class="deck-umbrella-tab" data-task-type="RECHARGE" aria-selected="false">RECHARGE</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="mono-kicker" style="display:block; margin-bottom:4px;">TITLE</label>
+          <input type="text" id="taskInputTitle" class="hud-input" required maxlength="80" placeholder="Task name (only required field)" />
+        </div>
+
+        <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px;">
+          <div>
+            <label class="mono-kicker" style="display:block; margin-bottom:4px;">EMOJI</label>
+            <input type="text" id="taskInputEmoji" class="hud-input" maxlength="8" placeholder="🏁" />
+          </div>
+          <div>
+            <label class="mono-kicker" style="display:block; margin-bottom:4px;">MODE / RECHARGE</label>
+            <select id="taskInputDriveMode" class="hud-select">
+              <option value="OVERTAKE">OVERTAKE (+20 XP · ⚡ -18%)</option>
+              <option value="BOOST">BOOST (+14 XP · ⚡ -12%)</option>
+              <option value="CRUISE">CRUISE (+8 XP · ⚡ -5%)</option>
+              <option value="FUEL">FUEL (🔋 +15%)</option>
+              <option value="PREP">PREP (🔋 +12%)</option>
+              <option value="COOLDOWN">COOLDOWN (🔋 +18%)</option>
+              <option value="MEDIA">MEDIA (🔋 +10%)</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <button type="button" id="taskShowDomainBtn" style="background:transparent; border:1px dashed rgba(100,116,139,0.35); color:var(--text-muted); font-family:var(--font-mono); font-size:10.5px; font-weight:600; padding:5px 10px; border-radius:8px; cursor:pointer;">+ add domain tag</button>
+          <button type="button" id="taskShowSectorsBtn" style="background:transparent; border:1px dashed rgba(100,116,139,0.35); color:var(--text-muted); font-family:var(--font-mono); font-size:10.5px; font-weight:600; padding:5px 10px; border-radius:8px; cursor:pointer;">+ add subtasks</button>
+        </div>
+
+        <div id="taskDomainFieldWrap" style="display:none;">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+            <label class="mono-kicker" for="taskInputDomain" style="display:block;">DOMAIN TAG</label>
+            <button type="button" id="taskHideDomainBtn" style="background:transparent; border:none; color:var(--text-muted); font-family:var(--font-mono); font-size:10px; cursor:pointer; padding:0 4px;">remove</button>
+          </div>
+          <input type="text" id="taskInputDomain" class="hud-input" maxlength="24" list="domainTagSuggestions" placeholder="e.g. WORK, ACADEMIC, PERSONAL" />
+          <datalist id="domainTagSuggestions">
+            <option value="WORK"></option>
+            <option value="ACADEMIC"></option>
+            <option value="PERSONAL"></option>
+          </datalist>
+        </div>
+
+        <div id="taskSectorsFieldWrap" style="display:none;">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+            <label class="mono-kicker" style="display:block;">SUBTASKS</label>
+            <button type="button" id="taskHideSectorsBtn" style="background:transparent; border:none; color:var(--text-muted); font-family:var(--font-mono); font-size:10px; cursor:pointer; padding:0 4px;">remove</button>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            <input type="text" id="taskInputSector1" class="hud-input" maxlength="60" placeholder="Sector 1" aria-label="Sector 1" />
+            <input type="text" id="taskInputSector2" class="hud-input" maxlength="60" placeholder="Sector 2" aria-label="Sector 2" />
+            <input type="text" id="taskInputSector3" class="hud-input" maxlength="60" placeholder="Sector 3" aria-label="Sector 3" />
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px;">
+          <button type="button" class="task-modal-delete-btn" id="taskModalDeleteBtn" style="display:none;">🗑 DELETE</button>
+          <div style="display:flex; gap:8px; margin-left:auto;">
+            <button type="button" class="btn-hud" data-action="close-task-modal">CANCEL</button>
+            <button type="submit" class="btn-hud btn-hud-accent">SAVE</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="cardInspectorBackdrop" role="dialog" aria-modal="true" aria-labelledby="inspectorCardTitle">
+    <div class="modal-card" style="max-width:640px;" id="inspectorModalCard"></div>
+  </div>
+
+  <div class="modal-backdrop" id="circuitSlotBackdrop" role="dialog" aria-modal="true" aria-labelledby="circuitSlotTitle">
+    <div class="modal-card circuit-slot-modal" id="circuitSlotModalCard"></div>
+  </div>
+
+  <div class="modal-backdrop" id="actualTimeBackdrop" role="dialog" aria-modal="true" aria-labelledby="actualTimeTitle">
+    <div class="modal-card" style="max-width:460px; background:#0b111d; color:#f8fafc; border:1px solid rgba(148,163,184,0.28);" id="actualTimeModalCard"></div>
+  </div>
+
+  <div class="modal-backdrop" id="lineupModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="lineupModalTitle">
+    <div class="modal-card" style="max-width:640px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px;">
+        <h3 id="lineupModalTitle" style="margin:0; font-family:var(--font-display); font-size:20px; font-weight:700;">Driver &amp; Team</h3>
+        <button type="button" class="btn-hud btn-hud-sm" data-action="close-lineup-modal">✕</button>
+      </div>
+      <div id="lineupModalBody" style="display:flex; flex-direction:column; gap:14px;"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="settingsModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-card" style="max-width:460px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px;">
+        <h3 id="settingsModalTitle" style="margin:0; font-family:var(--font-display); font-size:20px; font-weight:700;">Settings</h3>
+        <button type="button" class="btn-hud btn-hud-sm" data-action="close-settings-modal">✕</button>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div class="settings-row">
+          <div>
+            <div style="font-family:var(--font-display); font-size:14px; font-weight:700;">Pitwall Audio</div>
+            <div class="mono-kicker" style="margin-top:2px;">SFX &amp; RADIO CUES</div>
+          </div>
+          <button type="button" class="btn-hud btn-hud-sm" id="audioToggleBtn" data-action="toggle-audio" aria-pressed="true">
+            <span id="audioToggleIcon">🔊</span>
+            <span id="audioToggleLabel">AUDIO ON</span>
+          </button>
+        </div>
+
+        <div class="settings-row">
+          <div>
+            <div style="font-family:var(--font-display); font-size:14px; font-weight:700;">Appearance</div>
+            <div class="mono-kicker" style="margin-top:2px;">LIGHT OR DARK PITWALL</div>
+          </div>
+          <button type="button" class="btn-hud btn-hud-sm" id="themeToggleBtn" data-action="toggle-theme" aria-pressed="false">
+            <span id="themeToggleIcon">☀️</span>
+            <span id="themeToggleLabel">LIGHT MODE</span>
+          </button>
+        </div>
+
+        <div class="settings-row">
+          <div>
+            <div style="font-family:var(--font-display); font-size:14px; font-weight:700;">How to Use PITWALL?</div>
+            <div class="mono-kicker" style="margin-top:2px;">INTERACTIVE GUIDED TOUR</div>
+          </div>
+          <button type="button" class="btn-hud btn-hud-sm btn-hud-accent" data-action="spotlight-start">START TOUR</button>
+        </div>
+
+        <div class="settings-row">
+          <div>
+            <div style="font-family:var(--font-display); font-size:14px; font-weight:700;">Driver Quirk Challenge</div>
+            <div class="mono-kicker" style="margin-top:2px;">PREVIEW CHALLENGE OVERLAY</div>
+          </div>
+          <button type="button" class="btn-hud btn-hud-sm" data-action="preview-quirk-radio">PREVIEW</button>
+        </div>
+
+        <div class="settings-row">
+          <div>
+            <div style="font-family:var(--font-display); font-size:14px; font-weight:700;">Browser Backup</div>
+            <div class="mono-kicker" style="margin-top:2px;">AUTO-SAVED LOCALLY · EXPORT / IMPORT</div>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn-hud btn-hud-sm" data-action="export-backup-json">EXPORT</button>
+            <button type="button" class="btn-hud btn-hud-sm" data-action="import-backup-json">IMPORT</button>
+            <input type="file" id="backupJsonInput" accept="application/json,.json" style="display:none;" />
+          </div>
+        </div>
+
+        <div class="settings-danger-box">
+          <div id="resetPromptInitial" style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+            <div>
+              <div style="font-family:var(--font-display); font-size:14px; font-weight:700; color:#991b1b;">Reset All Data</div>
+              <div class="mono-kicker" style="margin-top:2px; color:#7f1d1d;">CLEARS CIRCUIT, CARDS &amp; ENERGY</div>
+            </div>
+            <button type="button" class="btn-hud btn-hud-sm" data-action="arm-reset-all" style="border-color:rgba(220,38,38,0.45); color:#b91c1c; background:#ffffff;">RESET ALL DATA</button>
+          </div>
+
+          <div class="settings-confirm-box" id="resetConfirmBox">
+            <div style="font-size:12.5px; font-weight:700; color:#7f1d1d;">Are you sure you want to reset all data? This cannot be undone.</div>
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+              <button type="button" class="btn-hud btn-hud-sm" data-action="cancel-reset-all">CANCEL</button>
+              <button type="button" class="btn-hud btn-hud-sm" data-action="confirm-reset-all" style="background:#dc2626; border-color:#b91c1c; color:#ffffff;">YES, RESET ALL DATA</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section
+    class="ftue-fullscreen-stage"
+    id="ftue-fullscreen-stage"
+    role="region"
+    aria-label="F1 Pit Wall Full-Screen Promo Flyers"
+  >
+    <header class="ftue-topbar">
+      <div class="ftue-brand-lockup">
+        <img
+          class="ftue-brand-logo"
+          src="https://upload.wikimedia.org/wikipedia/commons/f/f2/New_era_F1_logo.png?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=thumbnail_unscaled&_=20171130223939"
+          alt="Formula 1"
+          onerror="this.style.display='none';"
+        />
+        <span class="ftue-brand-wordmark">PIT WALL</span>
+      </div>
+
+      <div class="ftue-progress-bars" id="ftueProgressBars" aria-hidden="true"></div>
+
+      <button type="button" class="btn-hud ftue-nav-btn-lg" id="ftueSkipBtn" data-action="ftue-skip">SKIP</button>
+    </header>
+
+    <div class="ftue-flyer-viewport" id="ftueFlyerViewport"></div>
+
+    <footer class="ftue-bottombar">
+      <div class="ftue-bottombar-actions">
+        <button type="button" class="btn-hud ftue-nav-btn-lg" id="ftuePrevBtn" data-action="ftue-back">← PREV</button>
+        <button type="button" class="btn-hud btn-hud-accent ftue-next-btn-xl" id="ftueNextBtn" data-action="ftue-next">NEXT →</button>
+      </div>
+    </footer>
+  </section>
+
+  <div class="spotlight-tour-layer" id="spotlightTourLayer" role="dialog" aria-modal="true" aria-label="Interactive App Walkthrough">
+    <div class="spotlight-tour-hole" id="spotlightTourHole"></div>
+    <div class="spotlight-tour-card" id="spotlightTourCard"></div>
+  </div>
+  <aside class="inapp-coach is-hidden" id="inAppCoach" aria-label="Setup Guide"></aside>
+  <div class="hud-toast" id="hudToast" role="status" aria-live="polite"></div>
+
+  <!-- @BUILD_JS -->
+  <script src="js/01-data-and-hydration.js"></script>
+  <script src="js/02-state-and-chrome.js"></script>
+  <script src="js/03-championship-and-circuit.js"></script>
+  <script src="js/04-render-views.js"></script>
+  <script src="js/05-overlays-and-events.js"></script>
+  <!-- @/BUILD_JS -->
+  <div id="ftueLightsOutOverlay" aria-hidden="true">
+    <div class="f1-gantry" id="f1GantryLights">
+      <div class="f1-gantry-pod"><span class="f1-gantry-bulb"></span><span class="f1-gantry-bulb"></span></div>
+      <div class="f1-gantry-pod"><span class="f1-gantry-bulb"></span><span class="f1-gantry-bulb"></span></div>
+      <div class="f1-gantry-pod"><span class="f1-gantry-bulb"></span><span class="f1-gantry-bulb"></span></div>
+      <div class="f1-gantry-pod"><span class="f1-gantry-bulb"></span><span class="f1-gantry-bulb"></span></div>
+      <div class="f1-gantry-pod"><span class="f1-gantry-bulb"></span><span class="f1-gantry-bulb"></span></div>
+    </div>
+    <div class="f1-gantry-label" id="f1GantryLabel">HOLD...</div>
+  </div>
+  <aside class="quirk-challenge-card" id="quirkChallengeCard" aria-label="Driver Quirk Challenge" hidden>
+    <div class="quirk-challenge-head">
+      <div class="quirk-challenge-head-left">
+        <span class="quirk-driver-avatar" id="quirkDriverAvatar"></span>
+        <div class="quirk-challenge-titles">
+          <span class="quirk-challenge-title" id="quirkChallengeTitle">EDGE PUSHER</span>
+          <span class="quirk-challenge-subtitle" id="quirkChallengeSubtitle">#12 KIMI ANTONELLI</span>
+        </div>
+      </div>
+      <button type="button" class="quirk-radio-close" data-action="dismiss-quirk-radio" aria-label="Dismiss challenge">✕</button>
+    </div>
+    <p class="quirk-challenge-pitch" id="quirkChallengePitch"></p>
+    <div class="quirk-challenge-cards-grid" id="quirkChallengeTasks"></div>
+    <div class="quirk-reward-row">
+      <span class="quirk-reward-pill" id="quirkChallengeReward">🏆 UNLOCKS: GAP CLOSER</span>
+      <button type="button" class="quirk-radio-cta" id="quirkChallengeClaimBtn" data-action="claim-quirk-badge" hidden>START TIMER</button>
+    </div>
+  </aside>
+
+  
+</body>
+</html>
