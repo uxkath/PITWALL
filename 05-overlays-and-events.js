@@ -87,8 +87,8 @@ ${taskNames}` : ""}</title>
         const startLapIdx = getLapIndex(startHour);
         let addedCount = 0;
         let lastHour = startHour;
-        for (let offset = 0; offset < 24 && remaining > 0; offset++) {
-          const targetHour = getHourFromLapIndex((startLapIdx + offset) % 24);
+        for (let lapIdx = startLapIdx; lapIdx < 24 && remaining > 0; lapIdx++) {
+          const targetHour = getHourFromLapIndex(lapIdx);
           const existing = getMinisectorEntries(targetHour);
           const used = existing.reduce((sum, e) => sum + e.minutes, 0);
           const free = Math.max(0, 60 - used);
@@ -100,7 +100,32 @@ ${taskNames}` : ""}</title>
             addedCount += 1;
           }
         }
-        return { addedCount, lastHour };
+        if (remaining > 0) {
+          recordDaySpillover(taskId, remaining, 5);
+        } else if (state.daySpillover && typeof state.daySpillover === "object") {
+          const tmrKey = getNextDateKey();
+          if (Array.isArray(state.daySpillover[tmrKey])) {
+            state.daySpillover[tmrKey] = state.daySpillover[tmrKey].filter(x => x && x.taskId !== taskId);
+          }
+        }
+        return { addedCount, lastHour, spilloverMins: remaining };
+      }
+
+      function getNextDateKey(baseKey) {
+        const k = baseKey || state.activeDateKey || getLocalDateKey();
+        const [y, m, d] = k.split("-").map(Number);
+        const dt = new Date(y, m - 1, d + 1);
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+      }
+      function recordDaySpillover(taskId, mins, startHour) {
+        if (!state.daySpillover || typeof state.daySpillover !== "object") state.daySpillover = {};
+        const tmrKey = getNextDateKey();
+        if (!Array.isArray(state.daySpillover[tmrKey])) state.daySpillover[tmrKey] = [];
+        // Replace existing entry for same task on tomorrow
+        state.daySpillover[tmrKey] = state.daySpillover[tmrKey].filter(x => x && x.taskId !== taskId);
+        if (mins > 0) {
+          state.daySpillover[tmrKey].push({ taskId, minutes: mins, startHour: 5 });
+        }
       }
 
       function computeHourPreviewTelemetry(task, startHour, actualMinutes) {
@@ -110,8 +135,8 @@ ${taskNames}` : ""}</title>
         let weighted = 0;
         let counted = 0;
         const startLapIdx = getLapIndex(startHour);
-        for (let offset = 0; offset < 24 && remaining > 0; offset++) {
-          const h = getHourFromLapIndex((startLapIdx + offset) % 24);
+        for (let lapIdx = startLapIdx; lapIdx < 24 && remaining > 0; lapIdx++) {
+          const h = getHourFromLapIndex(lapIdx);
           const slice = Math.min(remaining, 60);
           const compKey = state.hours && state.hours[h];
           const mult = compKey ? getEffectiveTyreMult(compKey) : 1.0;
@@ -1041,12 +1066,12 @@ ${taskNames}` : ""}</title>
               const startLapIdx = getLapIndex(h);
               let addedCount = 0;
               let lastHour = h;
-              for (let offset = 0; offset < 24 && remaining > 0; offset++) {
-                const targetHour = getHourFromLapIndex((startLapIdx + offset) % 24);
+              for (let lapIdx = startLapIdx; lapIdx < 24 && remaining > 0; lapIdx++) {
+                const targetHour = getHourFromLapIndex(lapIdx);
                 const existing = getMinisectorEntries(targetHour);
                 const used = existing.reduce((sum, e) => sum + e.minutes, 0);
                 const free = Math.max(0, 60 - used);
-                if (offset === 0 && free === 0) {
+                if (lapIdx === startLapIdx && free === 0) {
                   showToast(`${formatHour12(targetHour)} FULL (60/60M)`);
                   break;
                 }
@@ -1058,13 +1083,17 @@ ${taskNames}` : ""}</title>
                   addedCount += 1;
                 }
               }
+              if (remaining > 0) {
+                recordDaySpillover(taskId, remaining, 5);
+              }
               if (addedCount > 0) {
                 GameSfx.confirm();
                 saveState();
                 renderCircuitMap();
+                const spillNote = remaining > 0 ? ` · ${formatCardDuration(remaining)} → TOMORROW` : "";
                 showToast(addedCount > 1
-                  ? `SLOTTED ${formatCardDuration(task.minutes)} (${formatHour12(h)} – ${formatHour12(lastHour)})`
-                  : `SLOTTED ${formatCardDuration(task.minutes)} AT ${formatHour12(h)}`, { undo: true });
+                  ? `SLOTTED ${formatHour12(h)} – ${formatHour12(lastHour)}${spillNote}`
+                  : `SLOTTED AT ${formatHour12(h)}${spillNote}`, { undo: true });
               }
             }
             break;
@@ -1073,22 +1102,54 @@ ${taskNames}` : ""}</title>
           case "unassign-minisector-task": {
             const h = Number(trigger.dataset.hour);
             const taskId = trigger.dataset.taskId;
-            if (taskId) {
-              pushUndoSnapshot();
-              let clearedHours = 0;
-              for (let hr = 0; hr < 24; hr++) {
-                const existing = getMinisectorEntries(hr);
-                const next = existing.filter(e => e.taskId !== taskId);
-                if (next.length !== existing.length) {
-                  state.minisectors[hr] = next;
-                  clearedHours += 1;
+            if (taskId && Number.isFinite(h)) {
+              const existing = getMinisectorEntries(h);
+              const removedEntry = existing.find(e => e.taskId === taskId);
+              if (removedEntry) {
+                pushUndoSnapshot();
+                state.minisectors[h] = existing.filter(e => e.taskId !== taskId);
+                const tObj = state.tasks.find(x => x.id === taskId);
+                if (window._timelineUndoTimer) {
+                  clearTimeout(window._timelineUndoTimer);
+                  window._timelineUndoTimer = null;
                 }
+                window._timelineRemovedSlot = {
+                  hour: h,
+                  taskId,
+                  entry: { ...removedEntry },
+                  title: tObj ? (tObj.title || "Task") : "Task"
+                };
+                window._timelineUndoTimer = setTimeout(() => {
+                  window._timelineRemovedSlot = null;
+                  window._timelineUndoTimer = null;
+                  renderCircuitMap();
+                }, 5000);
+                GameSfx.tap();
+                saveState();
+                renderCircuitMap();
+                if (activeCircuitSlotTaskId === taskId) openCircuitSlotOverlay(taskId);
               }
+            }
+            break;
+          }
+
+          case "undo-timeline-remove": {
+            const snap = window._timelineRemovedSlot;
+            if (snap) {
+              if (window._timelineUndoTimer) {
+                clearTimeout(window._timelineUndoTimer);
+                window._timelineUndoTimer = null;
+              }
+              const hr = snap.hour;
+              const existing = getMinisectorEntries(hr);
+              if (!existing.some(e => e.taskId === snap.taskId)) {
+                state.minisectors[hr] = [...existing, snap.entry];
+              }
+              window._timelineRemovedSlot = null;
               GameSfx.tap();
               saveState();
               renderCircuitMap();
-              if (activeCircuitSlotTaskId === taskId) openCircuitSlotOverlay(taskId);
-              showToast(clearedHours > 1 ? `REMOVED ALL ${clearedHours}H SLICES` : `REMOVED FROM ${formatHour12(h)}`, { undo: true });
+              if (activeCircuitSlotTaskId === snap.taskId) openCircuitSlotOverlay(snap.taskId);
             }
             break;
           }
@@ -1179,18 +1240,21 @@ ${taskNames}` : ""}</title>
             closeLineupModal();
             break;
 
-          case "circuit-subtab": {
-            const tab = trigger.dataset.subtab === "calendar" ? "calendar" : "today";
-            const todaySec = document.getElementById("circuitTodaySection");
-            const calSec = document.getElementById("circuitCalendarSection");
-            const todayBtn = document.getElementById("circuitSubtabTodayBtn");
-            const calBtn = document.getElementById("circuitSubtabCalendarBtn");
-            if (todaySec) todaySec.style.display = tab === "today" ? "" : "none";
-            if (calSec) calSec.style.display = tab === "calendar" ? "" : "none";
-            if (todayBtn) { todayBtn.classList.toggle("is-active", tab === "today"); todayBtn.setAttribute("aria-selected", String(tab === "today")); }
-            if (calBtn) { calBtn.classList.toggle("is-active", tab === "calendar"); calBtn.setAttribute("aria-selected", String(tab === "calendar")); }
-            if (tab === "calendar") renderChampionship();
+          case "circuit-date-step": {
+            const delta = Number(trigger.dataset.delta) || 0;
+            const curKey = window.circuitViewDateKey || state.activeDateKey || getLocalDateKey();
+            const [y, m, d] = curKey.split("-").map(Number);
+            const dt = new Date(y, m - 1, d + delta);
+            window.circuitViewDateKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
             GameSfx.tap();
+            renderCircuitMap();
+            break;
+          }
+
+          case "circuit-date-today": {
+            window.circuitViewDateKey = state.activeDateKey || getLocalDateKey();
+            GameSfx.tap();
+            renderCircuitMap();
             break;
           }
 
@@ -1775,6 +1839,27 @@ ${taskNames}` : ""}</title>
               if (slotOverlayState.mode === "plan") {
                 const days = Array.isArray(slotOverlayState.repeatDays) ? slotOverlayState.repeatDays.slice() : [];
                 const freq = slotOverlayState.repeatFreq || inferRepeatFreq(days);
+                const minsVal = Math.max(5, Number(slotOverlayState.mins) || Number(task.minutes) || 30);
+                if (typeof slotOverlayState.pickedStartHour === "number" && Number.isFinite(slotOverlayState.pickedStartHour)) {
+                  if (!Array.isArray(task.schedules)) task.schedules = [];
+                  const dayKey = days.slice().sort().join(",");
+                  const dup = task.schedules.some(sc =>
+                    Number(sc.startHour) === slotOverlayState.pickedStartHour &&
+                    Number(sc.mins) === minsVal &&
+                    (sc.freq || "none") === freq &&
+                    (Array.isArray(sc.days) ? sc.days.slice().sort().join(",") : "") === dayKey
+                  );
+                  if (!dup) {
+                    task.schedules.push({
+                      id: `sch_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+                      startHour: slotOverlayState.pickedStartHour,
+                      mins: minsVal,
+                      freq,
+                      days
+                    });
+                  }
+                  slotOverlayState.pickedStartHour = null;
+                }
                 task.repeat = freq === "none" ? { freq: "none", days: [] } : { freq, days };
               }
               saveState();
@@ -1792,6 +1877,60 @@ ${taskNames}` : ""}</title>
             break;
           }
 
+
+          case "card-delete-schedule": {
+            e.stopPropagation();
+            const tId = trigger.dataset.taskId;
+            const schedId = trigger.dataset.schedId || "";
+            const task = state.tasks.find(item => item.id === tId);
+            if (task) {
+              pushUndoSnapshot();
+              let clearStart = null;
+              let clearSpan = 0;
+              if (schedId && !schedId.startsWith("__legacy__") && Array.isArray(task.schedules)) {
+                const idx = task.schedules.findIndex(sc => sc && sc.id === schedId);
+                if (idx >= 0) {
+                  const sc = task.schedules[idx];
+                  clearStart = Number(sc.startHour);
+                  clearSpan = Math.max(1, Math.ceil((Number(sc.mins) || 60) / 60));
+                  task.schedules.splice(idx, 1);
+                }
+                if (task.schedules.length === 0) {
+                  task.repeat = { freq: "none", days: [] };
+                } else {
+                  const last = task.schedules[task.schedules.length - 1];
+                  task.repeat = (last.freq && last.freq !== "none") ? { freq: last.freq, days: Array.isArray(last.days) ? last.days.slice() : [] } : { freq: "none", days: [] };
+                }
+              } else {
+                const ds = trigger.dataset.startHour;
+                const dspan = trigger.dataset.spanHours;
+                if (ds !== "" && dspan !== "") {
+                  clearStart = Number(ds);
+                  clearSpan = Math.max(1, Number(dspan));
+                }
+                task.repeat = { freq: "none", days: [] };
+              }
+              if (clearStart !== null && Number.isFinite(clearStart) && clearSpan > 0) {
+                const sLap = getLapIndex(clearStart);
+                for (let li = sLap; li < sLap + clearSpan; li++) {
+                  if (li < 24) {
+                    const hr = getHourFromLapIndex(li);
+                    state.minisectors[hr] = getMinisectorEntries(hr).filter(en => en.taskId !== tId);
+                  } else if (state.daySpillover && typeof state.daySpillover === "object") {
+                    const tmrKey = getNextDateKey();
+                    if (Array.isArray(state.daySpillover[tmrKey])) {
+                      state.daySpillover[tmrKey] = state.daySpillover[tmrKey].filter(x => x && x.taskId !== tId);
+                    }
+                  }
+                }
+              }
+              GameSfx.tap();
+              saveState();
+              renderCircuitMap();
+              openCircuitSlotOverlay(tId);
+            }
+            break;
+          }
 
           case "circuit-slot-toggle-history": {
             e.stopPropagation();
@@ -1912,12 +2051,12 @@ ${taskNames}` : ""}</title>
               const startLapIdx = getLapIndex(h);
               let addedCount = 0;
               let lastHour = h;
-              for (let offset = 0; offset < 24 && remaining > 0; offset++) {
-                const targetHour = getHourFromLapIndex((startLapIdx + offset) % 24);
+              for (let lapIdx = startLapIdx; lapIdx < 24 && remaining > 0; lapIdx++) {
+                const targetHour = getHourFromLapIndex(lapIdx);
                 const existing = getMinisectorEntries(targetHour);
                 const used = existing.reduce((sum, e) => sum + e.minutes, 0);
                 const free = Math.max(0, 60 - used);
-                if (offset === 0 && free === 0) {
+                if (lapIdx === startLapIdx && free === 0) {
                   undoSnapshot = null;
                   showToast(`${formatHour12(targetHour)} FULL (60/60M)`);
                   break;
@@ -1930,7 +2069,11 @@ ${taskNames}` : ""}</title>
                   addedCount += 1;
                 }
               }
+              if (remaining > 0) {
+                recordDaySpillover(taskId, remaining, 5);
+              }
               if (addedCount > 0) {
+                slotOverlayState.pickedStartHour = h;
                 state.selectedMinisectorHour = h;
                 if (isDoneMode) {
                   if (task.completed) applyTaskCompletionTelemetry(task, false);
@@ -1950,9 +2093,10 @@ ${taskNames}` : ""}</title>
                   saveState();
                   renderCircuitMap();
                   openCircuitSlotOverlay(taskId);
+                  const spillTxt = remaining > 0 ? ` · ${formatCardDuration(remaining)} → TOMORROW` : "";
                   showToast(addedCount > 1
-                    ? `SLOTTED ${formatCardDuration(logMins)} (${formatHour12(h)} – ${formatHour12(lastHour)})`
-                    : `SLOTTED ${formatCardDuration(logMins)} AT ${formatHour12(h)}`, { undo: true });
+                    ? `SLOTTED ${formatHour12(h)} – ${formatHour12(lastHour)}${spillTxt}`
+                    : `SLOTTED AT ${formatHour12(h)}${spillTxt}`, { undo: true });
                 }
               }
             }
@@ -2148,6 +2292,11 @@ ${taskNames}` : ""}</title>
           }
 
           case "hud-toggle-run":
+            if (!state.timerRunning && !getActiveTask()) {
+              GameSfx.tap();
+              showToast("SELECT A TASK CARD FIRST");
+              break;
+            }
             if (!state.timerRunning && !requireFullTyreStrategyOrWarn()) break;
             state.timerRunning = !state.timerRunning;
             GameSfx.toggle(state.timerRunning);
@@ -2157,6 +2306,11 @@ ${taskNames}` : ""}</title>
             break;
 
           case "hud-add-5m":
+            if (!getActiveTask()) {
+              GameSfx.tap();
+              showToast("SELECT A TASK CARD FIRST");
+              break;
+            }
             GameSfx.tap();
             state.timerRemainingSec += 300;
             state.timerInitialSec += 300;
@@ -2173,6 +2327,9 @@ ${taskNames}` : ""}</title>
                 ? Math.max(1, Math.round(state.timerRemainingSec / 60))
                 : Math.max(1, Math.round((state.timerInitialSec - state.timerRemainingSec) / 60) || cur.minutes);
               openActualTimeModal(cur.id, elapsedMins, null);
+            } else {
+              GameSfx.tap();
+              showToast("SELECT A TASK CARD FIRST");
             }
             break;
           }
@@ -3070,3 +3227,12 @@ ${taskNames}` : ""}</title>
         document.addEventListener("pointerup", finishDrag);
         document.addEventListener("pointercancel", finishDrag);
       })();
+
+
+      document.addEventListener("change", (ev) => {
+        if (ev.target && ev.target.id === "circuitDateInput" && ev.target.value) {
+          window.circuitViewDateKey = ev.target.value;
+          GameSfx.tap();
+          renderCircuitMap();
+        }
+      });

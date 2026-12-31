@@ -50,27 +50,31 @@
           } else {
             merged.tasks = createDefaultState().tasks;
           }
-          if (!parsed.premadeTasksV4) {
+          if (!parsed.premadeTasksV6) {
             const legacyIds = new Set([
               "t-ship-brief", "t-skill-drill", "t-stint-review", "t-eating",
               "t-hydration", "t-shower", "t-brush-teeth", "t-meditation",
               "t-media-watch", "t-sleep-nap",
-              "t-update-f1-app", "t-laundry", "t-declutter-bedroom", "t-wash-dishes", "t-cook-rice",
-              "t-breakfast", "t-lunch", "t-dinner", "t-snack", "t-facial-wash",
+              "t-update-f1-app", "t-declutter-bedroom", "t-cook-rice", "t-facial-wash",
               "t-sleep", "t-nap", "t-walk", "t-family-time",
-              "t-walk-outside", "t-friends-family"
+              "t-walk-outside", "t-friends-family",
+              "t-study-exam", "t-finish-assignment", "t-attend-lecture", "t-review-notes",
+              "t-flashcards", "t-organize-desk", "t-meal", "t-coffee-snack",
+              "t-power-nap", "t-music-podcast", "t-watch-show"
             ]);
+            const freshDefaults = createDefaultState().tasks;
+            const freshIds = new Set(freshDefaults.map(t => t.id));
             const customTasks = Array.isArray(merged.tasks)
-              ? merged.tasks.filter(t => t && !legacyIds.has(t.id))
+              ? merged.tasks.filter(t => t && !legacyIds.has(t.id) && !freshIds.has(t.id))
               : [];
-            merged.tasks = [...createDefaultState().tasks, ...customTasks];
+            merged.tasks = [...freshDefaults, ...customTasks];
             if (!merged.tasks.some(t => t.id === merged.activeTaskId)) {
-              merged.activeTaskId = "t-study-exam";
+              merged.activeTaskId = "t-ux-portfolio";
               merged.activeSectorId = null;
               merged.timerRemainingSec = 90 * 60;
               merged.timerInitialSec = 90 * 60;
             }
-            merged.premadeTasksV4 = true;
+            merged.premadeTasksV6 = true;
           }
           return merged;
         } catch (_e) {
@@ -649,8 +653,9 @@
         const segs = getStintSegments24h(hoursArr);
         const showTicks = !!o.showTicks;
         const isDark = !!o.dark;
+        const animate = !!o.animate;
 
-        const barHtml = segs.map(seg => {
+        const barHtml = segs.map((seg, idx) => {
           const badge = seg.compound === "OPEN"
             ? `<svg width="${badgePx}" height="${badgePx}" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="36" fill="#0f172a" stroke="#475569" stroke-width="5" stroke-dasharray="14 10"/><text x="40" y="42" text-anchor="middle" dominant-baseline="central" fill="#94a3b8" font-family="'Chakra Petch', sans-serif" font-size="36" font-weight="700">?</text></svg>`
             : renderTyreCompoundBadge(seg.compound, badgePx);
@@ -658,7 +663,7 @@
             ? `${formatShortHour24(seg.startHour)} · Unset (${seg.len}h)`
             : `${seg.compound} · ${formatShortHour24(seg.startHour)} (${seg.len}h)`;
           return `
-            <div class="f1-stint-seg" style="flex:${seg.len} 0 0;" title="${esc(title)}">
+            <div class="f1-stint-seg" style="--seg-idx:${idx}; flex:${seg.len} 0 0;" title="${esc(title)}">
               <span class="f1-stint-seg-badge">${badge}</span>
               <span class="f1-stint-seg-bar is-${seg.compound}"></span>
             </div>
@@ -666,12 +671,12 @@
         }).join("");
 
         const ticksHtml = showTicks
-          ? `<div class="f1-stint-ticks ${isDark ? "is-dark" : ""}">${segs.map(seg => `<span class="f1-stint-tick" style="flex:${seg.len} 0 0;">${seg.len >= 2 || size === "lg" ? `${formatShortHour24(seg.startHour)} · ${seg.len}H` : ""}</span>`).join("")}</div>`
+          ? `<div class="f1-stint-ticks ${isDark ? "is-dark" : ""} ${animate ? "is-animating" : ""}">${segs.map((seg, idx) => `<span class="f1-stint-tick" style="--seg-idx:${idx}; flex:${seg.len} 0 0;">${seg.len >= 2 || size === "lg" ? `${formatShortHour24(seg.startHour)} · ${seg.len}H` : ""}</span>`).join("")}</div>`
           : "";
 
         return `
           <div class="f1-stint-track-wrap">
-            <div class="f1-stint-capsule is-${size}" role="img" aria-label="24-hour focus tyre stint strategy">
+            <div class="f1-stint-capsule is-${size} ${animate ? "is-animating" : ""}" role="img" aria-label="24-hour focus tyre stint strategy">
               ${barHtml}
             </div>
             ${ticksHtml}

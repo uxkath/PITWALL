@@ -2053,6 +2053,56 @@
     .f1-stint-seg-bar.is-OPEN {
       background: repeating-linear-gradient(90deg, rgba(148, 163, 184, 0.25) 0 6px, rgba(148, 163, 184, 0.08) 6px 12px);
     }
+    @keyframes f1StintBarFill {
+      0% {
+        transform: scaleX(0);
+        opacity: 0.25;
+      }
+      100% {
+        transform: scaleX(1);
+        opacity: 1;
+      }
+    }
+    @keyframes f1StintBadgePop {
+      0% {
+        transform: scale(0.5) rotate(-28deg);
+        opacity: 0;
+      }
+      100% {
+        transform: scale(1) rotate(0deg);
+        opacity: 1;
+      }
+    }
+    @keyframes f1StintTickIn {
+      0% {
+        transform: translateY(4px);
+        opacity: 0;
+      }
+      100% {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+    .f1-stint-capsule.is-animating .f1-stint-seg-bar {
+      transform-origin: left center;
+      animation: f1StintBarFill 0.46s cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation-delay: calc(var(--seg-idx, 0) * 95ms);
+    }
+    .f1-stint-capsule.is-animating .f1-stint-seg-badge {
+      animation: f1StintBadgePop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+      animation-delay: calc(var(--seg-idx, 0) * 95ms);
+    }
+    .f1-stint-ticks.is-animating .f1-stint-tick {
+      animation: f1StintTickIn 0.32s ease-out both;
+      animation-delay: calc(var(--seg-idx, 0) * 95ms + 60ms);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .f1-stint-capsule.is-animating .f1-stint-seg-bar,
+      .f1-stint-capsule.is-animating .f1-stint-seg-badge,
+      .f1-stint-ticks.is-animating .f1-stint-tick {
+        animation: none;
+      }
+    }
     .f1-stint-ticks {
       display: flex;
       width: 100%;

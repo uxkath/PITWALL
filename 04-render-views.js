@@ -12,13 +12,16 @@
           const activePresetId = detectActiveTyrePreset(state.hours);
           const activePresetObj = TYRE_RHYTHM_PRESETS.find(p => p.id === activePresetId);
           const label = activePresetObj ? activePresetObj.title.toUpperCase() : (getAllocatedTyreCount() === 0 ? "NOT SET" : "CUSTOM PLAN");
+          const stintSig = getStintSegments24h(state.hours).map(s => `${s.compound}:${s.startHour}:${s.len}`).join("|");
+          const hasChanged = window._lastLiveStintSignature !== undefined && window._lastLiveStintSignature !== stintSig;
+          window._lastLiveStintSignature = stintSig;
           liveStintEl.innerHTML = `
             <div class="tyre-live-stint-box">
               <div class="tyre-live-stint-head">
                 <span>CURRENT STINT PLAN · 5 AM – 5 AM</span>
                 <span>${esc(label)}</span>
               </div>
-              ${renderF1StintGraphic(state.hours, { size: "lg", showTicks: true })}
+              ${renderF1StintGraphic(state.hours, { size: "lg", showTicks: true, animate: hasChanged })}
             </div>
           `;
         }
@@ -1181,8 +1184,21 @@
             </text>`;
         }
 
+        const hasActiveTask = Boolean(getActiveTask());
+        if (!hasActiveTask && state.timerRunning) {
+          state.timerRunning = false;
+        }
         const startPauseBtn = document.getElementById("cockpitStartPauseBtn");
-        if (startPauseBtn) startPauseBtn.textContent = state.timerRunning ? "❚❚" : "▶";
+        if (startPauseBtn) {
+          startPauseBtn.textContent = state.timerRunning ? "❚❚" : "▶";
+          startPauseBtn.classList.toggle("is-locked", !hasActiveTask);
+          startPauseBtn.setAttribute("aria-disabled", hasActiveTask ? "false" : "true");
+          startPauseBtn.title = hasActiveTask ? (state.timerRunning ? "Pause" : "Engage") : "Select a task card first";
+        }
+        const plusBtn = document.querySelector('[data-action="hud-add-5m"]');
+        if (plusBtn) plusBtn.classList.toggle("is-locked", !hasActiveTask);
+        const doneBtn = document.querySelector('[data-action="hud-complete-task"]');
+        if (doneBtn) doneBtn.classList.toggle("is-locked", !hasActiveTask);
         const startPauseLbl = document.getElementById("cockpitStartPauseLabel");
         if (startPauseLbl) startPauseLbl.textContent = state.timerRunning ? "PAUSE" : "ENGAGE";
         document.getElementById("railLiveDot").classList.toggle("active", state.timerRunning || state.sectorRecorderRunning);
@@ -1955,30 +1971,98 @@
         const backGrad = taskModeSpec.cardGrad || "linear-gradient(155deg, #334155 0%, #0f172a 100%)";
         const backGlow = taskModeSpec.cardGlow || "rgba(255, 255, 255, 0.25)";
 
+        const formatRepeatLabel = (freq, days) => {
+          const dArr = Array.isArray(days) ? days.filter(Boolean) : [];
+          if (freq === "daily" || dArr.length === 7) return "DAILY";
+          if (freq === "weekdays" || (dArr.length === 5 && ["mon","tue","wed","thu","fri"].every(k => dArr.includes(k)))) return "WEEKDAYS";
+          if (dArr.length === 2 && dArr.includes("sat") && dArr.includes("sun")) return "WEEKENDS";
+          if (freq === "none" || !dArr.length) return "";
+          const dayShortNum = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+          if (typeof dArr[0] === "number") {
+            return dArr.map(d => dayShortNum[d] || "").filter(Boolean).join("/");
+          }
+          return REPEAT_DAY_ORDER
+            .filter(d => dArr.includes(d.key))
+            .map(d => d.short.toUpperCase())
+            .join("/");
+        };
+
+        const schedRows = (() => {
+          if (Array.isArray(task.schedules) && task.schedules.length > 0) {
+            return task.schedules.map(sc => {
+              const sH = Number(sc.startHour) || 0;
+              const spanH = Math.max(1, Math.ceil((Number(sc.mins) || 60) / 60));
+              const eH = (sH + spanH) % 24;
+              return {
+                id: sc.id,
+                rangeText: `${formatHour12(sH)} – ${formatHour12(eH)}`,
+                repeatText: formatRepeatLabel(sc.freq, sc.days)
+              };
+            });
+          }
+          // Legacy fallback derived from today's minisectors + tomorrow's spillover
+          const lapOrder = [];
+          for (let li = 0; li < 24; li++) {
+            const hr = getHourFromLapIndex(li);
+            const ents = getMinisectorEntries(hr);
+            if (ents.some(e => e.taskId === task.id)) lapOrder.push(li);
+          }
+          let spillHours = 0;
+          if (lapOrder.includes(23) && state.daySpillover) {
+            const tKey = state.activeDateKey || getLocalDateKey();
+            const [ty, tm, td] = tKey.split("-").map(Number);
+            const nextDt = new Date(ty, tm - 1, td + 1);
+            const nextKey = `${nextDt.getFullYear()}-${String(nextDt.getMonth() + 1).padStart(2, "0")}-${String(nextDt.getDate()).padStart(2, "0")}`;
+            const spList = Array.isArray(state.daySpillover[nextKey]) ? state.daySpillover[nextKey] : [];
+            spList.forEach(sp => {
+              if (sp && sp.taskId === task.id) {
+                spillHours += Math.ceil((Math.max(0, Number(sp.minutes) || 0)) / 60);
+              }
+            });
+          }
+          const ranges = [];
+          let rStart = null;
+          let rPrev = null;
+          lapOrder.forEach(li => {
+            if (rStart === null) { rStart = li; rPrev = li; return; }
+            if (li === rPrev + 1) { rPrev = li; return; }
+            ranges.push({ s: rStart, e: rPrev + 1 });
+            rStart = li; rPrev = li;
+          });
+          if (rStart !== null) {
+            const extra = rPrev === 23 ? spillHours : 0;
+            ranges.push({ s: rStart, e: rPrev + 1 + extra });
+          }
+          const rep = task.repeat && typeof task.repeat === "object" ? task.repeat : null;
+          const repeatText = rep ? formatRepeatLabel(rep.freq, rep.days) : "";
+          return ranges.map((r, idx) => {
+            const sH = getHourFromLapIndex(r.s % 24);
+            const eH = getHourFromLapIndex(r.e % 24);
+            return {
+              id: `__legacy_${idx}__`,
+              startHour: sH,
+              spanHours: r.e - r.s,
+              rangeText: `${formatHour12(sH)} – ${formatHour12(eH)}`,
+              repeatText
+            };
+          });
+        })();
+
+        const scheduleBadgeHtml = schedRows.length
+          ? `<div class="card-overview-schedule-badge">
+              ${schedRows.map(r => `
+                <div class="card-overview-schedule-row">
+                  <span class="card-overview-schedule-time">${esc(r.rangeText)}</span>
+                  ${r.repeatText ? `<span class="card-overview-schedule-repeat">${esc(r.repeatText)}</span>` : ""}
+                  <button type="button" class="card-overview-schedule-rm" data-action="card-delete-schedule" data-task-id="${esc(task.id)}" data-sched-id="${esc(r.id)}" data-start-hour="${r.startHour != null ? r.startHour : ""}" data-span-hours="${r.spanHours != null ? r.spanHours : ""}" aria-label="Delete schedule ${esc(r.rangeText)}" title="Delete schedule">×</button>
+                </div>
+              `).join("")}
+            </div>`
+          : "";
+
         const cardPreviewHtml = `
-          <div class="circuit-slot-card-preview ${slotOverlayState.flipped ? "is-flipped" : ""}" data-action="circuit-slot-flip" data-task-id="${task.id}" title="Tap to flip for subtasks">
-            <div class="circuit-slot-flip-inner">
-              <div class="circuit-slot-flip-front">${buildCardHtml(task, 0, { includeSessionInput: true, hideSubtaskCount: true })}</div>
-              <div class="circuit-slot-flip-back" style="--back-grad:${backGrad}; --back-glow:${backGlow}; --back-accent:${taskColor};">
-                <div class="circuit-slot-back-head">
-                  <span class="circuit-slot-back-title">${esc(task.title)}</span>
-                  <button type="button" class="circuit-slot-glass-pill" data-action="circuit-slot-flip" data-task-id="${task.id}">↻ FRONT</button>
-                </div>
-                <div class="circuit-slot-back-box">
-                  <div class="circuit-slot-back-kicker">SUBTASKS</div>
-                  ${sectorsArr.length ? sectorsArr.map((s, idx) => `
-                    <div class="circuit-slot-sector-row ${s.completed ? "is-done" : ""}" style="cursor:default; pointer-events:none;">
-                      <span class="circuit-slot-sector-check" style="border-style:solid; opacity:0.65;">${s.completed ? "✓" : "•"}</span>
-                      <span>${esc(s.label || s.title || s.name || `Subtask ${idx + 1}`)}</span>
-                    </div>
-                  `).join("") : `<div class="circuit-slot-back-empty">NO SUBTASKS YET<br>TAP EDIT TO ADD</div>`}
-                </div>
-                <div class="circuit-slot-back-foot">
-                  <span class="circuit-slot-back-stat">${sectorsArr.length ? `${sectorsDone}/${sectorsArr.length} DONE` : esc(formatCardDuration(task.minutes))}</span>
-                  <button type="button" class="circuit-slot-glass-pill" data-action="circuit-slot-edit-task" data-task-id="${task.id}">EDIT</button>
-                </div>
-              </div>
-            </div>
+          <div class="circuit-slot-card-preview is-static-front">
+            <div class="circuit-slot-flip-front">${buildCardHtml(task, 0, { includeSessionInput: true, hideSubtaskCount: true })}</div>
           </div>
         `;
 
@@ -1992,7 +2076,7 @@
               <button type="button" class="wiz-nav-btn card-overview-close-btn" data-action="close-circuit-slot" aria-label="Close overlay">✕</button>
             </div>
             <div class="card-overview-stage ${slotOverlayState.playUnstack ? "is-unstacking" : ""}">
-              <div class="card-overview-hero-wrap">${cardPreviewHtml}</div>
+              <div class="card-overview-hero-wrap">${cardPreviewHtml}${scheduleBadgeHtml}</div>
               ${isHydrationCard(task) ? (() => {
                 const hyd = getHydrationStatus();
                 const caps = [];
@@ -2025,7 +2109,7 @@
                 </div>
                 <div class="card-overview-actions">
                   <button type="button" class="card-cta-btn is-box-slot" data-action="circuit-slot-open-picker" data-task-id="${task.id}">
-                    <span class="card-cta-title">${assignedHours.length ? `TIME SLOT · ${assignedHours.map(h => formatHour12(h)).join(", ")}` : "REMINDER SLOT"}</span>
+                    <span class="card-cta-title">${assignedHours.length ? "TIME SLOT" : "REMINDER SLOT"}</span>
                     <span class="card-cta-arrow">→</span>
                   </button>
                 </div>
@@ -2041,7 +2125,7 @@
                     <span class="card-cta-arrow">${isQueued ? "✓" : "⚡"}</span>
                   </button>
                   <button type="button" class="card-cta-btn is-box-slot" data-action="circuit-slot-open-picker" data-task-id="${task.id}">
-                    <span class="card-cta-title">${assignedHours.length ? `TIME SLOT · ${assignedHours.map(h => formatHour12(h)).join(", ")}` : "PICK TIME SLOT"}</span>
+                    <span class="card-cta-title">${assignedHours.length ? "TIME SLOT" : "PICK TIME SLOT"}</span>
                     <span class="card-cta-arrow">→</span>
                   </button>
                 </div>`;

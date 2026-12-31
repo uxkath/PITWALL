@@ -275,7 +275,10 @@
           const dowKeys = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
           const selDowKey = dowKeys[selDateObj.getDay()];
           const selDateNice = selDateObj.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }).toUpperCase();
+          const spillList = (state.daySpillover && Array.isArray(state.daySpillover[champSelectedDateKey])) ? state.daySpillover[champSelectedDateKey] : [];
+          const spillIds = new Set(spillList.map(x => x && x.taskId).filter(Boolean));
           const repeatTasks = (state.tasks || []).filter(t => {
+            if (spillIds.has(t.id)) return true;
             if (!t.repeat || typeof t.repeat !== "object") return false;
             if (t.repeat.freq === "daily") return true;
             if (t.repeat.freq === "weekdays") return ["mon","tue","wed","thu","fri"].includes(selDowKey);
@@ -740,14 +743,34 @@
 
         const liveErs = Math.max(0, Math.min(100, Number(state.ers) || 0));
         const wastedTotal = Math.max(0, Number(state.ersWasted) || 0);
+        const todayKey = state.activeDateKey || getLocalDateKey();
+        const activeViewDateKey = window.circuitViewDateKey || todayKey;
+        const isViewingToday = activeViewDateKey === todayKey;
+        const viewLog = !isViewingToday ? (state.raceHistory && state.raceHistory[activeViewDateKey]) : null;
+        const viewCircuit = viewLog && CIRCUITS[viewLog.circuitId] ? CIRCUITS[viewLog.circuitId] : circuit;
+        const viewPts = isViewingToday ? simPts : (viewLog ? (Number(viewLog.score) || 0) : 0);
+        const viewTarget = isViewingToday ? targetPts : (viewLog ? (Number(viewLog.targetPts) || targetPts) : targetPts);
+        const viewDiff = Math.max(0, viewTarget - viewPts);
+        const viewBadge = isViewingToday
+          ? ptsBadge
+          : (viewLog && viewLog.podium
+              ? `<span class="forecast-badge is-good">🏁 PODIUM</span>`
+              : `<span class="forecast-badge is-warn">-${viewDiff} XP</span>`);
+        const gpLabel = `${viewCircuit.flag || "🏁"} ${viewCircuit.name.toUpperCase()} · ${isViewingToday ? "XP GOAL TODAY" : "XP GOAL"}`;
+
         strip.innerHTML = `
           <div class="circuit-forecast-tile">
             <div>
-              <div class="mono-kicker">XP GOAL TODAY</div>
-              <div style="font-family:var(--font-display); font-size:17px; font-weight:700; margin-top:1px;">${simPts} / ${targetPts} <span style="font-size:11px; font-weight:700; color:var(--text-secondary);">XP</span></div>
+              <div class="mono-kicker">${gpLabel}</div>
+              <div style="font-family:var(--font-display); font-size:17px; font-weight:700; margin-top:1px;">${viewPts} / ${viewTarget} <span style="font-size:11px; font-weight:700; color:var(--text-secondary);">XP</span></div>
             </div>
-            ${ptsBadge}
+            ${viewBadge}
           </div>
+        `;
+
+        const energySlot = document.getElementById("energyManagementBarSlot");
+        if (energySlot) {
+          energySlot.innerHTML = `
           <div class="circuit-forecast-tile is-energy-tile" id="circuitEnergyTile">
             <div class="energy-tile-top">
               <div>
@@ -768,8 +791,24 @@
                 <div class="battery-wasted-fill" id="batteryWastedFillBar" style="width:${Math.min(100, wastedTotal)}%;"></div>
               </div>
             </div>
-          </div>
-        `;
+          </div>`;
+        }
+
+        // Sync inline date navigator label
+        const dateLblEl = document.getElementById("circuitDateLabel");
+        const dateInpEl = document.getElementById("circuitDateInput");
+        const dateTodayBtn = document.getElementById("circuitDateTodayBtn");
+        if (dateLblEl) {
+          const [vy, vm, vd] = activeViewDateKey.split("-").map(Number);
+          const vDt = new Date(vy, vm - 1, vd);
+          const [ty, tm, td] = todayKey.split("-").map(Number);
+          const tDt = new Date(ty, tm - 1, td);
+          const diffDays = Math.round((vDt - tDt) / 86400000);
+          const shortNice = vDt.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).toUpperCase();
+          dateLblEl.textContent = diffDays === 0 ? `TODAY · ${shortNice}` : diffDays === -1 ? `YESTERDAY · ${shortNice}` : diffDays === 1 ? `TOMORROW · ${shortNice}` : shortNice;
+        }
+        if (dateInpEl && dateInpEl.value !== activeViewDateKey) dateInpEl.value = activeViewDateKey;
+        if (dateTodayBtn) dateTodayBtn.style.display = isViewingToday ? "none" : "inline-flex";
       }
 
       const CIRCUIT_BASE_VB = { cx: 328, cy: 132, w: 516, h: 296 };
@@ -900,7 +939,58 @@
         renderLapGoalCard();
         const selHour = Math.max(0, Math.min(23, Number(state.selectedMinisectorHour) || 0));
         const filledSummaryEl = document.getElementById("circuitFilledSummary");
-        if (filledSummaryEl) {
+        const _todayKeyFs = state.activeDateKey || getLocalDateKey();
+        const _viewKeyFs = window.circuitViewDateKey || _todayKeyFs;
+        if (filledSummaryEl && _viewKeyFs !== _todayKeyFs) {
+          const _log = (state.raceHistory && state.raceHistory[_viewKeyFs]) || null;
+          const [vy, vm, vd] = _viewKeyFs.split("-").map(Number);
+          const vDt = new Date(vy, vm - 1, vd);
+          const dowKeys = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+          const dowKey = dowKeys[vDt.getDay()];
+          const vNice = vDt.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).toUpperCase();
+          const spillList = (state.daySpillover && Array.isArray(state.daySpillover[_viewKeyFs])) ? state.daySpillover[_viewKeyFs] : [];
+          const spillIds = new Set(spillList.map(x => x && x.taskId).filter(Boolean));
+          const scheduled = (state.tasks || []).filter(t => {
+            if (spillIds.has(t.id)) return true;
+            if (!t.repeat || typeof t.repeat !== "object") return false;
+            if (t.repeat.freq === "daily") return true;
+            if (t.repeat.freq === "weekdays") return ["mon","tue","wed","thu","fri"].includes(dowKey);
+            return Array.isArray(t.repeat.days) && t.repeat.days.includes(dowKey);
+          });
+          const completed = (_log && Array.isArray(_log.completedTasks)) ? _log.completedTasks : [];
+          const compHtml = completed.length ? `
+            <div style="margin-bottom:14px;">
+              <div class="mono-kicker" style="margin-bottom:8px;">COMPLETED</div>
+              <div class="cal-schedule-cards-grid">
+                ${completed.map((ct, i) => {
+                  const found = (state.tasks || []).find(x => (ct.id && x.id === ct.id) || x.title === ct.title);
+                  if (found) return `<div class="cal-schedule-card-item">${buildCardHtml(found, i, { showSessionTitle: true })}</div>`;
+                  return `<div class="cal-schedule-row"><span>${esc(ct.emoji || "🏁")} <strong>${esc(ct.sessionTitle || ct.title)}</strong></span></div>`;
+                }).join("")}
+              </div>
+            </div>` : "";
+          const schedHtml = scheduled.length ? `
+            <div>
+              <div class="mono-kicker" style="margin-bottom:8px;">SCHEDULED</div>
+              <div class="cal-schedule-cards-grid">
+                ${scheduled.map((rt, i) => {
+                  const sp = spillList.find(x => x && x.taskId === rt.id);
+                  const badge = sp ? `5AM · ${formatCardDuration(sp.minutes)} OVERNIGHT` : "";
+                  return `<div class="cal-schedule-card-item">${badge ? `<div class="cal-schedule-card-time">${esc(badge)}</div>` : ""}${buildCardHtml(rt, i, { showSessionTitle: true })}</div>`;
+                }).join("")}
+              </div>
+            </div>` : "";
+          const totalCount = completed.length + scheduled.length;
+          filledSummaryEl.innerHTML = `
+            <div class="circuit-filled-head">
+              <span class="mono-kicker">TIMELINE · ${esc(vNice)}</span>
+              <span class="mono-kicker">${totalCount} ITEM${totalCount === 1 ? "" : "S"}</span>
+            </div>
+            <div style="padding:12px;">
+              ${(compHtml || schedHtml) || `<div style="padding:18px 8px; text-align:center; font-family:var(--font-mono); font-size:11px; color:var(--text-secondary);">No tasks scheduled or logged for ${esc(vNice)}.</div>`}
+            </div>
+          `;
+        } else if (filledSummaryEl) {
           const filledHours = [];
           for (let lapIdx = 0; lapIdx < 24; lapIdx++) {
             const h = getHourFromLapIndex(lapIdx);
@@ -998,8 +1088,38 @@
             const h = getHourFromLapIndex(lapIdx);
             const pt = pathEl.getPointAtLength((totalLen * lapIdx) / 24);
             const isSel = h === selHour;
-            const c = getMinisectorColor(h);
-            const entries = getMinisectorEntries(h);
+            const _tKeyN = state.activeDateKey || getLocalDateKey();
+            const _vKeyN = window.circuitViewDateKey || _tKeyN;
+            const _isTodayN = _vKeyN === _tKeyN;
+            const entries = _isTodayN
+              ? getMinisectorEntries(h)
+              : (() => {
+                  const sl = (state.daySpillover && Array.isArray(state.daySpillover[_vKeyN])) ? state.daySpillover[_vKeyN] : [];
+                  const out = [];
+                  sl.forEach(sp => {
+                    if (!sp || !sp.taskId) return;
+                    let rem = Math.max(0, Number(sp.minutes) || 0);
+                    let sLap = getLapIndex(Number(sp.startHour) || 5);
+                    for (let li = sLap; li < 24 && rem > 0; li++) {
+                      const hr = getHourFromLapIndex(li);
+                      const slice = Math.min(rem, 60);
+                      if (hr === h) out.push({ taskId: sp.taskId, minutes: slice });
+                      rem -= slice;
+                    }
+                  });
+                  return out;
+                })();
+            const c = _isTodayN
+              ? getMinisectorColor(h)
+              : (() => {
+                  const assigned = entries.map(e => state.tasks.find(t => t.id === e.taskId)).filter(Boolean);
+                  if (!assigned.length) return { fill: "rgba(255,255,255,0.92)", stroke: "#64748b", text: "#0f172a" };
+                  const primaryTask = assigned[0];
+                  const modeKey = normalizeDriveMode(primaryTask.driveMode || primaryTask.category, primaryTask.tab);
+                  const modeSpec = DRIVE_MODE_SPECS[modeKey] || DRIVE_MODE_SPECS.CRUISE;
+                  const textColor = modeKey === "CRUISE" ? "#0f172a" : "#ffffff";
+                  return { fill: modeSpec.accent, stroke: "#ffffff", text: textColor };
+                })();
             const count = entries.length;
             const usedMins = entries.reduce((sum, e) => sum + e.minutes, 0);
             const isPartial = usedMins > 0 && usedMins < 60;
@@ -1027,7 +1147,11 @@
               </g>
             `;
           }
-          nodesHtml += buildNowMarkerSvg(pathEl, totalLen);
+          const _tKeyNow = state.activeDateKey || getLocalDateKey();
+          const _vKeyNow = window.circuitViewDateKey || _tKeyNow;
+          if (_vKeyNow === _tKeyNow) {
+            nodesHtml += buildNowMarkerSvg(pathEl, totalLen);
+          }
           nodesWrap.innerHTML = nodesHtml;
         }
         applyCircuitTransform();
@@ -1064,6 +1188,104 @@
             gapLen = 0;
           };
 
+          const _todayKeyDr = state.activeDateKey || getLocalDateKey();
+          const _viewKeyDr = window.circuitViewDateKey || _todayKeyDr;
+          const _isTodayDr = _viewKeyDr === _todayKeyDr;
+
+          if (!_isTodayDr) {
+            const viewHours = Array.from({ length: 24 }, () => []);
+            const spillList = (state.daySpillover && Array.isArray(state.daySpillover[_viewKeyDr])) ? state.daySpillover[_viewKeyDr] : [];
+            spillList.forEach(sp => {
+              if (!sp || !sp.taskId) return;
+              let rem = Math.max(0, Number(sp.minutes) || 0);
+              let startLap = getLapIndex(Number(sp.startHour) || 5);
+              for (let lapIdx = startLap; lapIdx < 24 && rem > 0; lapIdx++) {
+                const hr = getHourFromLapIndex(lapIdx);
+                const slice = Math.min(rem, 60);
+                viewHours[hr].push({ taskId: sp.taskId, minutes: slice, isSpillover: true });
+                rem -= slice;
+              }
+            });
+
+            lapHours.forEach(hr => {
+              const entries = viewHours[hr];
+              if (!entries.length) {
+                if (gapStart === null) gapStart = hr;
+                gapLen += 1;
+                return;
+              }
+              flushGap();
+              totalUsedHours += 1;
+              entries.forEach(entry => {
+                const t = state.tasks.find(x => x.id === entry.taskId);
+                if (!t) return;
+                const cardHtml = buildCardHtml(t, hr, { showSessionTitle: true });
+                items.push(`
+                  <div class="day-timeline-row is-card-row" data-hour="${hr}">
+                    <span class="day-timeline-time">${fmtShortHour(hr)}</span>
+                    <div class="day-timeline-card-wrap">
+                      ${cardHtml}
+                    </div>
+                  </div>
+                `);
+              });
+            });
+            flushGap();
+
+            // Repeating tasks scheduled for this weekday (excluding ones already shown via overnight spillover)
+            const [vy, vm, vd] = _viewKeyDr.split("-").map(Number);
+            const vDt = new Date(vy, vm - 1, vd);
+            const dowKeys = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+            const dowKey = dowKeys[vDt.getDay()];
+            const spillIds = new Set(spillList.map(x => x && x.taskId).filter(Boolean));
+            const repTasks = (state.tasks || []).filter(t => {
+              if (spillIds.has(t.id)) return false;
+              if (!t.repeat || typeof t.repeat !== "object") return false;
+              if (t.repeat.freq === "daily") return true;
+              if (t.repeat.freq === "weekdays") return ["mon","tue","wed","thu","fri"].includes(dowKey);
+              return Array.isArray(t.repeat.days) && t.repeat.days.includes(dowKey);
+            });
+            if (repTasks.length) {
+              items.push(`<div class="day-timeline-gap" style="margin-top:8px;"><span>REPEATING</span><span class="day-timeline-gap-hint">${repTasks.length} CARD${repTasks.length === 1 ? "" : "S"}</span></div>`);
+              repTasks.forEach((rt, idx) => {
+                items.push(`
+                  <div class="day-timeline-row is-card-row">
+                    <span class="day-timeline-time">↻</span>
+                    <div class="day-timeline-card-wrap">${buildCardHtml(rt, idx, { showSessionTitle: true })}</div>
+                  </div>
+                `);
+              });
+            }
+
+            // Completed tasks logged on this date in raceHistory
+            const histLog = state.raceHistory && state.raceHistory[_viewKeyDr];
+            const compList = (histLog && Array.isArray(histLog.completedTasks)) ? histLog.completedTasks : [];
+            if (compList.length) {
+              items.push(`<div class="day-timeline-gap" style="margin-top:8px;"><span>COMPLETED</span><span class="day-timeline-gap-hint">${compList.length} DONE</span></div>`);
+              compList.forEach((ct, idx) => {
+                const found = (state.tasks || []).find(x => (ct.id && x.id === ct.id) || x.title === ct.title);
+                const inner = found
+                  ? buildCardHtml(found, idx, { showSessionTitle: true })
+                  : `<div class="cal-schedule-row"><span>${esc(ct.emoji || "🏁")} <strong>${esc(ct.sessionTitle || ct.title)}</strong></span></div>`;
+                items.push(`
+                  <div class="day-timeline-row is-card-row">
+                    <span class="day-timeline-time">✓</span>
+                    <div class="day-timeline-card-wrap is-task-done">${inner}</div>
+                  </div>
+                `);
+              });
+            }
+
+            drawer.innerHTML = `
+              <div class="circuit-drawer-head">
+                <span class="mono-kicker">TIMELINE</span>
+                <span class="mono-kicker">${totalUsedHours}/24H</span>
+              </div>
+              <div class="day-timeline-list">${items.join("")}</div>
+            `;
+            return;
+          }
+
           const queueIds = ensurePitQueue();
           queueIds.forEach((qId, qIdx) => {
             const t = state.tasks.find(x => x.id === qId);
@@ -1090,9 +1312,25 @@
 
           lapHours.forEach(hr => {
             const entries = getMinisectorEntries(hr);
-            if (!entries.length) {
+            const pendingUndo = window._timelineRemovedSlot && window._timelineRemovedSlot.hour === hr
+              ? window._timelineRemovedSlot
+              : null;
+            if (!entries.length && !pendingUndo) {
               if (gapStart === null) gapStart = hr;
               gapLen += 1;
+              return;
+            }
+            if (!entries.length && pendingUndo) {
+              flushGap();
+              items.push(`
+                <div class="day-timeline-row is-undo-row">
+                  <span class="day-timeline-time">${fmtShortHour(hr)}</span>
+                  <div class="day-timeline-undo-strip">
+                    <span class="day-timeline-undo-label">${esc(pendingUndo.title)} removed</span>
+                    <button type="button" class="day-timeline-undo-btn" data-action="undo-timeline-remove">UNDO</button>
+                  </div>
+                </div>
+              `);
               return;
             }
             flushGap();

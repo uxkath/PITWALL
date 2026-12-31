@@ -142,7 +142,7 @@
         </div>
 
         <div class="rail-subnav-group strategy-page-subtabs" id="strategySubnavDropdown" role="group" aria-label="Strategy Sections">
-          <button type="button" class="rail-subnav-btn active" data-action="scroll-strategy-section" data-target="strategy-battery-management">ENERGY CARDS</button>
+          <button type="button" class="rail-subnav-btn active" data-action="scroll-strategy-section" data-target="strategy-battery-management">ENERGY MANAGEMENT</button>
           <button type="button" class="rail-subnav-btn" data-action="scroll-strategy-section" data-target="strategy-tyre-stints">FOCUS TYRES</button>
           <button type="button" class="rail-subnav-btn" data-action="scroll-strategy-section" data-target="strategy-circuit-lap">TIME CIRCUIT</button>
         </div>
@@ -161,9 +161,10 @@
         <div class="strategy-continuous-stack">
           <div class="glass-panel strategy-section-anchor is-mobile-active" id="strategy-battery-management" style="padding:18px;">
             <div class="battery-panel-header-row" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
-              <h2 style="margin:0; font-family:var(--font-display); font-size:21px; font-weight:700;">Energy Cards</h2>
+              <h2 style="margin:0; font-family:var(--font-display); font-size:21px; font-weight:700;">Energy Management</h2>
               <button type="button" class="btn-hud btn-hud-sm btn-hud-accent" id="strategyNewCardBtn" data-action="open-new-task" data-tab="strategy">+ CREATE TASK CARD</button>
             </div>
+            <div id="energyManagementBarSlot" style="margin-bottom:14px;"></div>
 
             <div id="strategyDeckShowcase">
               <div style="display:flex; flex-direction:column; align-items:flex-start; gap:10px; margin-bottom:14px;">
@@ -211,9 +212,14 @@
               <div>
                 <h2 style="margin:0; font-family:var(--font-display); font-size:21px; font-weight:700;">Time Circuit</h2>
               </div>
-              <div class="circuit-subtab-toggle" role="tablist" aria-label="Time Circuit view">
-                <button type="button" class="circuit-subtab-btn is-active" id="circuitSubtabTodayBtn" data-action="circuit-subtab" data-subtab="today" role="tab" aria-selected="true">TODAY</button>
-                <button type="button" class="circuit-subtab-btn" id="circuitSubtabCalendarBtn" data-action="circuit-subtab" data-subtab="calendar" role="tab" aria-selected="false">CALENDAR</button>
+              <div class="circuit-date-nav" id="circuitDateNav" role="group" aria-label="Browse Time Circuit by date">
+                <button type="button" class="circuit-date-today-btn" id="circuitDateTodayBtn" data-action="circuit-date-today" style="display:none;">TODAY</button>
+                <button type="button" class="circuit-date-arrow" data-action="circuit-date-step" data-delta="-1" aria-label="Previous day" title="Previous day">◀</button>
+                <label class="circuit-date-pill" title="Pick any date">
+                  <span id="circuitDateLabel">TODAY · DEC 31</span>
+                  <input type="date" id="circuitDateInput" class="circuit-date-native-input" aria-label="Select date" />
+                </label>
+                <button type="button" class="circuit-date-arrow" data-action="circuit-date-step" data-delta="1" aria-label="Next day" title="Next day">▶</button>
               </div>
             </div>
 
@@ -272,10 +278,7 @@
               <div class="circuit-filled-summary" id="circuitFilledSummary"></div>
             </div>
             </div>
-            <div id="circuitCalendarSection" style="display:none; margin-top:6px;">
-              <div id="champCalendarContainer"></div>
-              <div id="champDayDetail" style="margin-top:16px;"></div>
-            </div>
+
           </div>
         </div>
       </section>
