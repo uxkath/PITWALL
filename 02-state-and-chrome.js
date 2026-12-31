@@ -9,6 +9,7 @@
           if (typeof parsed.ftueCompleted !== "boolean") {
             merged.ftueCompleted = true;
           }
+          if (merged.activeView === "dashboard") merged.activeView = "cockpit";
           if (!["strategy", "cockpit", "paddock", "championship"].includes(merged.activeView)) merged.activeView = "paddock";
           if (!["DRIVE", "RECHARGE"].includes(merged.deckTab)) merged.deckTab = "DRIVE";
           if (!VALID_DECK_FILTERS.includes(merged.deckFilter)) merged.deckFilter = "ALL";
@@ -566,7 +567,7 @@
         if (vscBanner) vscBanner.classList.toggle("active", isVsc);
 
         const ersLabel = document.getElementById("ersGaugeLabel");
-        if (ersLabel) ersLabel.textContent = `Energy ${state.ers}% · ${modeSpec.label} (${formatErsDelta(modeSpec.ersDelta)})`;
+        if (ersLabel) ersLabel.textContent = `Energy ${formatErsPercent(state.ers)}% · ${modeSpec.label} (${formatErsDelta(modeSpec.ersDelta)})`;
         const deployBtn = document.getElementById("cockpitDeployErsBtn");
         if (deployBtn) deployBtn.textContent = `⚡ DEPLOY -${modeSpec.deployCost}%`;
         const ersFill = document.getElementById("ersFillBar");

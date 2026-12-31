@@ -978,7 +978,7 @@
         const hRpmArc = document.getElementById("haloRightRpmArc");
         if (hRpmArc) hRpmArc.style.strokeDashoffset = String(220 * (1 - (state.timerRunning ? Math.max(0.25, pct) : 0.14)));
         const hErsBadge = document.getElementById("haloCenterErsBadge");
-        if (hErsBadge) hErsBadge.textContent = `⚡ ${state.ers}%`;
+        if (hErsBadge) hErsBadge.textContent = `⚡ ${formatErsPercent(state.ers)}%`;
         const hDriverCode = document.getElementById("haloDriverCode");
         if (hDriverCode) hDriverCode.textContent = `${driver.tla} · #${driver.number}`;
         const hUpperBand = document.getElementById("haloCenterUpperBand");
@@ -1163,65 +1163,22 @@
         const activeSec = sectors.find(s => s.id === state.activeSectorId) || sectors[0] || null;
 
         const hLeftSectors = document.getElementById("haloLeftSectorsGroup");
+        const ersPct = Math.max(0, Math.min(100, Number(state.ers) || 0));
+        const ersFormatted = formatErsPercent(ersPct);
+        const ersColor = ersPct >= 75 ? "#10b981" : ersPct >= 35 ? "#38bdf8" : ersPct >= 15 ? "#f59e0b" : "#ef4444";
+        const hLeftArc = document.getElementById("haloLeftEnergyArc");
+        if (hLeftArc) {
+          hLeftArc.setAttribute("stroke", ersColor);
+          hLeftArc.style.strokeDashoffset = String(Math.max(0, 100 - ersPct));
+        }
         if (hLeftSectors) {
-          const topC = [{ x: 44, y: 248 }, { x: 166, y: 146 }, { x: 312, y: 122 }];
-          const botC = [{ x: 72, y: 298 }, { x: 180, y: 206 }, { x: 310, y: 184 }];
-          const lerpPt = (a, b, f) => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
-          const evalQ = (p0, p1, p2, t) => {
-            const u = 1 - t;
-            return {
-              x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
-              y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y
-            };
-          };
-          const subQ = (p0, p1, p2, t0, t1) => {
-            const A = evalQ(p0, p1, p2, t0);
-            const C = evalQ(p0, p1, p2, t1);
-            const tan0 = { x: 2 * (1 - t0) * (p1.x - p0.x) + 2 * t0 * (p2.x - p1.x), y: 2 * (1 - t0) * (p1.y - p0.y) + 2 * t0 * (p2.y - p1.y) };
-            const B = { x: A.x + tan0.x * (t1 - t0) * 0.5, y: A.y + tan0.y * (t1 - t0) * 0.5 };
-            return `M ${A.x.toFixed(1)} ${A.y.toFixed(1)} Q ${B.x.toFixed(1)} ${B.y.toFixed(1)} ${C.x.toFixed(1)} ${C.y.toFixed(1)}`;
-          };
-
-          if (!sectors.length) {
-            const p0 = lerpPt(topC[0], botC[0], 0.5), p1 = lerpPt(topC[1], botC[1], 0.5), p2 = lerpPt(topC[2], botC[2], 0.5);
-            hLeftSectors.innerHTML = `
-              <defs><path id="haloLeftSecEmpty" d="${subQ(p0, p1, p2, 0.22, 0.94)}" /></defs>
-              <text fill="rgba(203, 213, 225, 0.72)" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="10.5" letter-spacing="0.8">
-                <textPath href="#haloLeftSecEmpty" startOffset="6%">SINGLE-STEP · READY</textPath>
-              </text>`;
-          } else {
-            const shown = sectors.slice(0, 4);
-            const n = shown.length;
-            const defsArr = [];
-            const rowsArr = [];
-            shown.forEach((s, i) => {
-              const frac = n === 1 ? 0.5 : (n === 2 ? 0.34 + i * 0.34 : (n === 3 ? 0.22 + i * 0.29 : 0.16 + i * 0.24));
-              const p0 = lerpPt(topC[0], botC[0], frac);
-              const p1 = lerpPt(topC[1], botC[1], frac);
-              const p2 = lerpPt(topC[2], botC[2], frac);
-              const dotPt = evalQ(p0, p1, p2, 0.21);
-              const dotX = dotPt.x;
-              const dotY = dotPt.y - 3.6;
-              const pid = `haloLeftSecPath_${i}`;
-              const textD = subQ(p0, p1, p2, 0.27, 0.96);
-              const hitD = subQ(p0, p1, p2, 0.16, 0.96);
-              defsArr.push(`<path id="${pid}" d="${textD}" />`);
-              const rawLabel = (s.label || `Sector ${i + 1}`).toUpperCase();
-              const label = rawLabel.length > 20 ? rawLabel.slice(0, 19) + "…" : rawLabel;
-              const isSelected = activeSec && activeSec.id === s.id;
-              rowsArr.push(`
-                <g data-action="select-active-sector" data-task-id="${esc(task.id)}" data-sector-id="${esc(s.id)}" style="cursor:pointer;" pointer-events="all">
-                  <path d="${hitD}" fill="none" stroke="transparent" stroke-width="22" />
-                  <circle cx="${dotX.toFixed(1)}" cy="${dotY.toFixed(1)}" r="6" fill="${isSelected ? "var(--team-color)" : "rgba(10, 16, 28, 0.85)"}" stroke="${isSelected ? "var(--team-color)" : "rgba(226, 232, 240, 0.65)"}" stroke-width="1.5" />
-                  ${isSelected ? `<circle cx="${dotX.toFixed(1)}" cy="${dotY.toFixed(1)}" r="2.4" fill="#ffffff" />` : ""}
-                  <text fill="${isSelected ? "#ffffff" : "rgba(226, 232, 240, 0.70)"}" font-family="'IBM Plex Mono', monospace" font-weight="${isSelected ? "800" : "700"}" font-size="10.5" letter-spacing="0.5">
-                    <textPath href="#${pid}" startOffset="2%">${esc(label)}</textPath>
-                  </text>
-                </g>
-              `);
-            });
-            hLeftSectors.innerHTML = `<defs>${defsArr.join("")}</defs>${rowsArr.join("")}`;
-          }
+          hLeftSectors.innerHTML = `
+            <text fill="rgba(226, 232, 240, 0.90)" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="10.5" letter-spacing="0.8">
+              <textPath href="#haloLeftEnergyLabelPath" startOffset="2%">ENERGY LEVEL</textPath>
+            </text>
+            <text fill="${ersColor}" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="12.5" letter-spacing="0.5">
+              <textPath href="#haloLeftEnergyLabelPath" startOffset="98%" text-anchor="end">${ersFormatted}%</textPath>
+            </text>`;
         }
 
         const startPauseBtn = document.getElementById("cockpitStartPauseBtn");
@@ -1849,7 +1806,76 @@
         showToast(`DELETED "${task.title.toUpperCase()}"`, { undo: true });
       }
 
-      let slotOverlayState = { taskId: null, mins: 30, mode: "plan", flipped: false, step: "overview", wizStep: 1, confirmDelete: false };
+      let slotOverlayState = { taskId: null, mins: 30, mode: "plan", flipped: false, backView: "subtasks", step: "overview", wizStep: 1, repeatFreq: "none", repeatDays: [], confirmDelete: false };
+      function formatHistoryDateLabel(dateKey) {
+        if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return dateKey || "";
+        const [y, m, d] = dateKey.split("-").map(Number);
+        const dt = new Date(y, m - 1, d);
+        const todayKey = state.activeDateKey || getLocalDateKey();
+        const [ty, tm, td] = todayKey.split("-").map(Number);
+        const todayDt = new Date(ty, tm - 1, td);
+        const diffDays = Math.round((todayDt - dt) / 86400000);
+        const shortFmt = dt.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+        if (diffDays === 0) return `TODAY · ${shortFmt.toUpperCase()}`;
+        if (diffDays === 1) return `YESTERDAY · ${shortFmt.toUpperCase()}`;
+        if (diffDays > 1 && diffDays < 7) return `LAST ${dt.toLocaleDateString("en-US", { weekday: "long" }).toUpperCase()} · ${shortFmt.toUpperCase()}`;
+        return shortFmt.toUpperCase();
+      }
+      function getTaskHistoryEntries(task) {
+        if (!task) return [];
+        const history = state.raceHistory || {};
+        const entries = [];
+        const keys = Object.keys(history).sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+        for (const dk of keys) {
+          const log = history[dk];
+          if (!log || !Array.isArray(log.completedTasks)) continue;
+          const matches = log.completedTasks.filter(ct => ct && (ct.id ? ct.id === task.id : ct.title === task.title));
+          for (const m of matches) {
+            const sTitle = (m.sessionTitle && String(m.sessionTitle).trim()) || m.title || task.title;
+            entries.push({
+              dateKey: dk,
+              dateLabel: formatHistoryDateLabel(dk),
+              sessionTitle: sTitle,
+              minutes: Number(m.minutes) || Number(task.minutes) || 0
+            });
+          }
+        }
+        // Include current-session live completion if not already synced into raceHistory for today
+        const todayKey = state.activeDateKey || getLocalDateKey();
+        if (task.completed && !entries.some(e => e.dateKey === todayKey)) {
+          entries.unshift({
+            dateKey: todayKey,
+            dateLabel: formatHistoryDateLabel(todayKey),
+            sessionTitle: getSessionTitle(task.id) || task.title,
+            minutes: Number(task.minutes) || 0
+          });
+        }
+        return entries;
+      }
+      const REPEAT_DAY_ORDER = [
+        { key: "mon", label: "M", short: "Mon" },
+        { key: "tue", label: "T", short: "Tue" },
+        { key: "wed", label: "W", short: "Wed" },
+        { key: "thu", label: "T", short: "Thu" },
+        { key: "fri", label: "F", short: "Fri" },
+        { key: "sat", label: "S", short: "Sat" },
+        { key: "sun", label: "S", short: "Sun" }
+      ];
+      function formatRepeatSummary(freq, days) {
+        const dArr = Array.isArray(days) ? days : [];
+        if (freq === "daily" || dArr.length === 7) return "Repeats every day";
+        if (freq === "weekdays" || (dArr.length === 5 && ["mon","tue","wed","thu","fri"].every(k => dArr.includes(k)))) return "Repeats weekdays (Mon–Fri)";
+        if (freq === "none" || !dArr.length) return "Does not repeat";
+        const labels = REPEAT_DAY_ORDER.filter(d => dArr.includes(d.key)).map(d => d.short);
+        return `Repeats ${labels.join(", ")}`;
+      }
+      function inferRepeatFreq(days) {
+        const dArr = Array.isArray(days) ? days : [];
+        if (!dArr.length) return "none";
+        if (dArr.length === 7) return "daily";
+        if (dArr.length === 5 && ["mon","tue","wed","thu","fri"].every(k => dArr.includes(k))) return "weekdays";
+        return "weekly";
+      }
       let slotDeleteConfirmTimer = null;
 
       function openCircuitSlotOverlay(taskId, forceStep) {
@@ -1872,12 +1898,18 @@
         );
         if (!isAlreadyOpenSameTask || slotOverlayState.taskId !== task.id) {
           const nextStep = forceStep || "overview";
+          const savedRep = task.repeat && typeof task.repeat === "object" ? task.repeat : null;
+          const savedDays = savedRep && Array.isArray(savedRep.days) ? savedRep.days.slice() : [];
+          const savedFreq = savedRep && savedRep.freq ? savedRep.freq : inferRepeatFreq(savedDays);
           slotOverlayState = {
             taskId: task.id,
             wizStep: 1,
             mins: 30,
             mode: task.completed ? "done" : "plan",
+            repeatFreq: savedFreq,
+            repeatDays: savedDays,
             flipped: false,
+            backView: "subtasks",
             step: nextStep,
             playUnstack: nextStep === "overview",
             confirmDelete: false
@@ -1963,45 +1995,33 @@
               <div class="card-overview-hero-wrap">${cardPreviewHtml}</div>
               ${isHydrationCard(task) ? (() => {
                 const hyd = getHydrationStatus();
-                const pillCls = hyd.status === "OPTIMAL" ? "is-good" : hyd.status === "NOMINAL" ? "is-warn" : hyd.status === "RUNNING HOT" ? "is-bad" : "";
-                const waterH = Math.round((Math.min(100, hyd.pct) / 100) * 56);
-                const waterY = 66 - waterH;
-                const waterColor = hyd.goalMet ? "#34d399" : (hyd.status === "RUNNING HOT" ? "#fb7185" : "#38bdf8");
+                const caps = [];
+                let remGoal = HYDRATION_GOAL_OZ;
+                while (remGoal > 0) {
+                  const c = Math.min(HYDRATION_TUMBLER_OZ, remGoal);
+                  caps.push(c);
+                  remGoal -= c;
+                }
+                let drunkLeft = Math.max(0, Math.min(HYDRATION_GOAL_OZ, Number(hyd.totalOz) || 0));
+                const tumblersHtml = caps.map((cap, idx) => {
+                  const drunkHere = Math.min(cap, drunkLeft);
+                  drunkLeft -= drunkHere;
+                  const fillPct = Math.max(0, Math.min(100, ((cap - drunkHere) / cap) * 100));
+                  return `<div class="hydrate-drag-tumbler" data-tumbler-idx="${idx}" data-tumbler-cap="${cap}" role="slider" aria-label="Tumbler ${idx + 1}" aria-valuemin="0" aria-valuemax="${cap}" aria-valuenow="${Math.round(cap - drunkHere)}">
+                    <div class="hydrate-drag-water ${hyd.goalMet ? "is-goal-met" : ""}" style="height:${fillPct.toFixed(1)}%;">
+                      <div class="hydrate-drag-meniscus"></div>
+                    </div>
+                  </div>`;
+                }).join("");
                 return `
               <div class="card-overview-back-card" style="--back-grad:${backGrad}; --back-glow:${backGlow}; --back-accent:${taskColor};">
                 <div class="card-overview-back-head">
-                  <span class="card-overview-back-label">18 OZ TUMBLER</span>
-                  <span class="card-overview-back-meta">${hyd.goalMet ? "GOAL MET" : `${hyd.refills} REFILL${hyd.refills === 1 ? "" : "S"}`}</span>
+                  <span class="card-overview-back-label">HYDRATE</span>
+                  ${hyd.totalOz > 0 || hyd.lastLoggedAt ? `<button type="button" class="card-overview-history-btn" data-action="hydration-reset" aria-label="Reset tumblers" title="Refill all">↺</button>` : ""}
                 </div>
-                <div class="hydrate-card-panel">
-                  <div class="hydrate-card-top">
-                    <svg class="hydrate-tumbler-svg" viewBox="0 0 48 80" aria-hidden="true">
-                      <defs>
-                        <clipPath id="tumblerClip">
-                          <path d="M10 10 L38 10 L35 66 Q34.5 70 30.5 70 L17.5 70 Q13.5 70 13 66 Z"/>
-                        </clipPath>
-                      </defs>
-                      <rect x="14" y="3" width="20" height="7" rx="3" fill="rgba(15,23,42,0.55)" stroke="rgba(255,255,255,0.45)" stroke-width="1.2"/>
-                      <path d="M10 10 L38 10 L35 66 Q34.5 70 30.5 70 L17.5 70 Q13.5 70 13 66 Z" fill="rgba(15,23,42,0.28)" stroke="rgba(255,255,255,0.6)" stroke-width="1.5"/>
-                      <g clip-path="url(#tumblerClip)">
-                        <rect x="8" y="${waterY}" width="32" height="${waterH + 6}" fill="${waterColor}" opacity="0.92"/>
-                        <rect x="8" y="${waterY}" width="32" height="3" fill="rgba(255,255,255,0.55)"/>
-                      </g>
-                      <line x1="15" y1="52" x2="21" y2="52" stroke="rgba(255,255,255,0.6)" stroke-width="1.2"/>
-                      <line x1="14" y1="38" x2="21" y2="38" stroke="rgba(255,255,255,0.6)" stroke-width="1.2"/>
-                      <line x1="13" y1="24" x2="21" y2="24" stroke="rgba(255,255,255,0.6)" stroke-width="1.2"/>
-                    </svg>
-                    <div class="hydrate-card-stats">
-                      <div class="hydrate-oz-big">${hyd.totalOz} <span class="hydrate-oz-sub">/ ${HYDRATION_GOAL_OZ} OZ</span></div>
-                      <span class="hydrate-status-pill ${pillCls}">● ${hyd.status} · ${hyd.timerText}</span>
-                      <div class="hydrate-effect-line">${hyd.effectText}</div>
-                    </div>
-                  </div>
-                  <div class="hydrate-card-btns">
-                    <button type="button" class="hydrate-card-btn" data-action="hydration-add" data-oz="${HYDRATION_HALF_OZ}">+9 OZ</button>
-                    <button type="button" class="hydrate-card-btn is-primary" data-action="hydration-add" data-oz="${HYDRATION_TUMBLER_OZ}">+18 OZ REFILL</button>
-                    ${hyd.totalOz > 0 || hyd.lastLoggedAt ? `<button type="button" class="hydrate-card-btn is-reset" data-action="hydration-reset" aria-label="Reset hydration today" title="Reset today">↺</button>` : ""}
-                  </div>
+                <div class="hydrate-tumblers-stage" id="hydrateTumblersStage" data-goal-oz="${HYDRATION_GOAL_OZ}">
+                  <div class="hydrate-tumblers-row">${tumblersHtml}</div>
+                  <div class="hydrate-minimal-oz" id="hydrateMinimalOz">${Math.round(hyd.totalOz)}<span>/ ${HYDRATION_GOAL_OZ} OZ</span></div>
                 </div>
                 <div class="card-overview-actions">
                   <button type="button" class="card-cta-btn is-box-slot" data-action="circuit-slot-open-picker" data-task-id="${task.id}">
@@ -2011,24 +2031,10 @@
                 </div>
               </div>`;
               })() : `
-              <div class="card-overview-back-card" style="--back-grad:${backGrad}; --back-glow:${backGlow}; --back-accent:${taskColor};">
-                <div class="card-overview-back-head">
-                  <span class="card-overview-back-label">SUBTASKS</span>
-                  <span class="card-overview-back-meta">${sectorsArr.length ? `${sectorsDone}/${sectorsArr.length}` : esc(taskModeKey)}</span>
-                </div>
-                <div class="circuit-slot-back-box card-overview-subtasks-box">
-                  <div class="session-subtask-add-row">
-                    <input type="text" class="session-subtask-input" id="sessionSubtaskInput" data-task-id="${task.id}" placeholder="Add subtask for this session..." maxlength="80" autocomplete="off" />
-                    <button type="button" class="session-subtask-add-btn" data-action="session-subtask-add" data-task-id="${task.id}" aria-label="Add subtask">+</button>
-                  </div>
-                  ${sectorsArr.length ? sectorsArr.map((s, idx) => `
-                    <div class="session-subtask-row ${s.completed ? "is-done" : ""}" data-action="session-subtask-toggle" data-task-id="${task.id}" data-sub-id="${esc(s.id)}">
-                      <span class="session-subtask-check">${s.completed ? "✓" : ""}</span>
-                      <span class="session-subtask-label">${esc(s.label || s.title || s.name || `Subtask ${idx + 1}`)}</span>
-                      <button type="button" class="session-subtask-del" data-action="session-subtask-del" data-task-id="${task.id}" data-sub-id="${esc(s.id)}" aria-label="Remove subtask">×</button>
-                    </div>
-                  `).join("") : `<div class="circuit-slot-back-empty">NO SUBTASKS FOR THIS SESSION</div>`}
-                </div>
+              ${(() => {
+                const isHist = slotOverlayState.backView === "history";
+                const histEntries = getTaskHistoryEntries(task);
+                const actionsHtml = `
                 <div class="card-overview-actions">
                   <button type="button" class="card-cta-btn is-grid-up ${isQueued ? "is-queued" : ""}" data-action="circuit-slot-toggle-queue" data-task-id="${task.id}">
                     <span class="card-cta-title">${isQueued ? `IN QUEUE · P${queueIdx + 1}` : "QUEUE NOW"}</span>
@@ -2038,8 +2044,50 @@
                     <span class="card-cta-title">${assignedHours.length ? `TIME SLOT · ${assignedHours.map(h => formatHour12(h)).join(", ")}` : "PICK TIME SLOT"}</span>
                     <span class="card-cta-arrow">→</span>
                   </button>
+                </div>`;
+                return `
+              <div class="card-overview-flip-scene">
+                <div class="card-overview-flipper ${isHist ? "is-history-flipped" : ""}" id="cardOverviewFlipper">
+                  <div class="card-overview-back-card is-face-front" style="--back-grad:${backGrad}; --back-glow:${backGlow}; --back-accent:${taskColor};">
+                    <div class="card-overview-back-head">
+                      <span class="card-overview-back-label">SUBTASKS${sectorsArr.length ? ` · ${sectorsDone}/${sectorsArr.length}` : ""}</span>
+                      <button type="button" class="card-overview-history-btn" data-action="circuit-slot-toggle-history" data-task-id="${task.id}">HISTORY</button>
+                    </div>
+                    <div class="circuit-slot-back-box card-overview-subtasks-box">
+                      <div class="session-subtask-add-row">
+                        <input type="text" class="session-subtask-input" id="sessionSubtaskInput" data-task-id="${task.id}" placeholder="Add subtask for this session..." maxlength="80" autocomplete="off" />
+                        <button type="button" class="session-subtask-add-btn" data-action="session-subtask-add" data-task-id="${task.id}" aria-label="Add subtask">+</button>
+                      </div>
+                      ${sectorsArr.length ? sectorsArr.map((s, idx) => `
+                        <div class="session-subtask-row ${s.completed ? "is-done" : ""}" data-action="session-subtask-toggle" data-task-id="${task.id}" data-sub-id="${esc(s.id)}">
+                          <span class="session-subtask-check">${s.completed ? "✓" : ""}</span>
+                          <span class="session-subtask-label">${esc(s.label || s.title || s.name || `Subtask ${idx + 1}`)}</span>
+                          <button type="button" class="session-subtask-del" data-action="session-subtask-del" data-task-id="${task.id}" data-sub-id="${esc(s.id)}" aria-label="Remove subtask">×</button>
+                        </div>
+                      `).join("") : `<div class="circuit-slot-back-empty">NO SUBTASKS FOR THIS SESSION</div>`}
+                    </div>
+                    ${actionsHtml}
+                  </div>
+                  <div class="card-overview-back-card is-face-back" style="--back-grad:${backGrad}; --back-glow:${backGlow}; --back-accent:${taskColor};">
+                    <div class="card-overview-back-head">
+                      <span class="card-overview-back-label">HISTORY${histEntries.length ? ` · ${histEntries.length}` : ""}</span>
+                      <button type="button" class="card-overview-history-btn is-active" data-action="circuit-slot-toggle-history" data-task-id="${task.id}">← SUBTASKS</button>
+                    </div>
+                    <div class="circuit-slot-back-box card-overview-subtasks-box">
+                      ${histEntries.length ? `<div class="card-history-list">${histEntries.map(h => `
+                        <div class="card-history-row">
+                          <div class="card-history-main">
+                            <span class="card-history-title">${esc(h.sessionTitle)}</span>
+                            <span class="card-history-date">${esc(h.dateLabel)}</span>
+                          </div>
+                          ${h.minutes ? `<span class="card-history-dur">${esc(formatCardDuration(h.minutes))}</span>` : ""}
+                        </div>
+                      `).join("")}</div>` : `<div class="circuit-slot-back-empty">NO HISTORY YET<br>COMPLETE THIS CARD TO LOG IT</div>`}
+                    </div>
+                  </div>
                 </div>
-              </div>` }
+              </div>`;
+              })()}` }
             </div>
           `;
         } else {
@@ -2050,17 +2098,17 @@
                 <div style="min-width:0;"><div class="mono-kicker" style="font-size:9.5px; letter-spacing:0.06em; margin-bottom:1px;">PICK TIME SLOT</div><h3 id="circuitSlotTitle" style="margin:0; font-family:var(--font-display); font-size:18px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(task.emoji || "🏁")} ${esc(getTaskRunTitle(task))}</h3></div>
               </div>
               <div style="display:flex; align-items:center; gap:8px;">
-                <button type="button" class="wiz-nav-btn" data-action="circuit-slot-edit-task" data-task-id="${task.id}" aria-label="Edit card" title="Edit card" style="width:32px; height:32px; padding:0; justify-content:center;">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                </button>
                 <button type="button" class="wiz-nav-btn" data-action="close-circuit-slot" aria-label="Close overlay" style="width:32px; height:32px; padding:0; justify-content:center;">✕</button>
               </div>
             </div>
             ${(() => {
-              const wiz = Math.max(1, Math.min(3, Number(slotOverlayState.wizStep) || 1));
-              const prevWiz = Number(slotOverlayState.prevWizStep) || wiz;
-              const fillPct = wiz === 1 ? 0 : wiz === 2 ? 50 : 100;
-              const prevFillPct = prevWiz === 1 ? 0 : prevWiz === 2 ? 50 : 100;
+              const hasRepeatStep = slotOverlayState.mode === "plan";
+              const maxSteps = hasRepeatStep ? 4 : 3;
+              const wiz = Math.max(1, Math.min(maxSteps, Number(slotOverlayState.wizStep) || 1));
+              slotOverlayState.wizStep = wiz;
+              const prevWiz = Math.max(1, Math.min(maxSteps, Number(slotOverlayState.prevWizStep) || wiz));
+              const fillPct = maxSteps === 4 ? ((wiz - 1) / 3) * 100 : ((wiz - 1) / 2) * 100;
+              const prevFillPct = maxSteps === 4 ? ((prevWiz - 1) / 3) * 100 : ((prevWiz - 1) / 2) * 100;
               const stageAnimCls = slotOverlayState.wizDir === "next"
                 ? "is-anim-right"
                 : slotOverlayState.wizDir === "prev"
@@ -2072,7 +2120,7 @@
               const spMText = String(spM).padStart(2, "0");
 
               const progressHtml = `
-                <div class="wiz-progress" role="navigation" aria-label="Time slot steps">
+                <div class="wiz-progress ${hasRepeatStep ? "is-4-steps" : ""}" role="navigation" aria-label="Time slot steps">
                   <div class="wiz-progress-track"><div class="wiz-progress-fill" data-target-width="${fillPct}%" style="width:${prevFillPct}%;"></div></div>
                   <button type="button" class="wiz-step-dot-btn ${wiz === 1 ? "is-active" : wiz > 1 ? "is-done" : ""}" data-action="circuit-slot-wiz-goto" data-wiz-step="1" data-task-id="${task.id}">
                     <span class="wiz-step-dot">${wiz > 1 ? "✓" : "1"}</span>
@@ -2082,10 +2130,15 @@
                     <span class="wiz-step-dot">${wiz > 2 ? "✓" : "2"}</span>
                     <span class="wiz-step-dot-lbl">Duration</span>
                   </button>
-                  <button type="button" class="wiz-step-dot-btn ${wiz === 3 ? "is-active" : ""}" data-action="circuit-slot-wiz-goto" data-wiz-step="3" data-task-id="${task.id}">
-                    <span class="wiz-step-dot">3</span>
+                  <button type="button" class="wiz-step-dot-btn ${wiz === 3 ? "is-active" : wiz > 3 ? "is-done" : ""}" data-action="circuit-slot-wiz-goto" data-wiz-step="3" data-task-id="${task.id}">
+                    <span class="wiz-step-dot">${wiz > 3 ? "✓" : "3"}</span>
                     <span class="wiz-step-dot-lbl">Time Slot</span>
                   </button>
+                  ${hasRepeatStep ? `
+                  <button type="button" class="wiz-step-dot-btn ${wiz === 4 ? "is-active" : ""}" data-action="circuit-slot-wiz-goto" data-wiz-step="4" data-task-id="${task.id}">
+                    <span class="wiz-step-dot">4</span>
+                    <span class="wiz-step-dot-lbl">Repeat</span>
+                  </button>` : ""}
                 </div>
               `;
 
@@ -2141,7 +2194,7 @@
                     </div>
                   </div>
                 `;
-              } else {
+              } else if (wiz === 3) {
                 stageHtml = `<div class="wiz-stage is-map-stage ${stageAnimCls}"><div class="circuit-slot-map-frame" style="flex-direction:column; align-items:stretch;">
                   <div class="circuit-slot-step3-head">
                     <div class="circuit-slot-step-label"><span class="circuit-slot-step-num">3</span>${esc(assignedText)}</div>
@@ -2170,12 +2223,39 @@
                     <span class="circuit-slot-legend-box"><span class="circuit-slot-legend-dot" style="background:#d97706;"></span>NIGHT · 7PM–5AM</span>
                   </div>
                 </div></div>`;
+              } else {
+                const rFreq = slotOverlayState.repeatFreq || "none";
+                const rDays = Array.isArray(slotOverlayState.repeatDays) ? slotOverlayState.repeatDays : [];
+                const freqOpts = [
+                  { id: "none", label: "ONCE" },
+                  { id: "daily", label: "DAILY" },
+                  { id: "weekdays", label: "WEEKDAYS" },
+                  { id: "weekly", label: "CUSTOM" }
+                ];
+                stageHtml = `
+                  <div class="wiz-stage ${stageAnimCls}">
+                    <h4 class="wiz-prompt-title">Does it repeat?</h4>
+                    <p class="wiz-prompt-sub">Choose how often this to-do shows up</p>
+                    <div class="wiz-repeat-freq-grid" role="group" aria-label="Repeat frequency">
+                      ${freqOpts.map(opt => `
+                        <button type="button" class="wiz-repeat-freq-btn ${rFreq === opt.id ? "is-active" : ""}" data-action="circuit-slot-repeat-freq" data-freq="${opt.id}" data-task-id="${task.id}">${opt.label}</button>
+                      `).join("")}
+                    </div>
+                    <div class="wiz-repeat-days-wrap" role="group" aria-label="Select repeat days">
+                      ${REPEAT_DAY_ORDER.map(d => {
+                        const active = rDays.includes(d.key);
+                        return `<button type="button" class="wiz-repeat-day-btn ${active ? "is-active" : ""}" data-action="circuit-slot-repeat-day" data-day="${d.key}" data-task-id="${task.id}" aria-pressed="${active}" aria-label="${d.short}" title="${d.short}">${d.label}</button>`;
+                      }).join("")}
+                    </div>
+                    <div class="wiz-repeat-summary" id="wizRepeatSummary">${esc(formatRepeatSummary(rFreq, rDays))}</div>
+                  </div>
+                `;
               }
 
               const footerLeft = wiz > 1
                 ? `<button type="button" class="wiz-nav-btn" data-action="circuit-slot-wiz-goto" data-wiz-step="${wiz - 1}" data-task-id="${task.id}">← BACK</button>`
                 : `<button type="button" class="wiz-nav-btn" data-action="circuit-slot-back-overview" data-task-id="${task.id}">← BACK</button>`;
-              const footerRight = wiz < 3
+              const footerRight = wiz < maxSteps
                 ? `<button type="button" class="circuit-slot-confirm-btn" data-action="circuit-slot-wiz-goto" data-wiz-step="${wiz + 1}" data-task-id="${task.id}">NEXT →</button>`
                 : `<button type="button" class="circuit-slot-confirm-btn" data-action="circuit-slot-confirm" data-task-id="${task.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span>CONFIRM</span></button>`;
 
@@ -2204,7 +2284,7 @@
             slotOverlayState.wizDir = null;
             slotOverlayState.wizAnimateOpen = false;
             slotOverlayState.prevWizStep = slotOverlayState.wizStep || 1;
-            renderCircuitSlotSvgNodes(task, taskColor, taskTextColor);
+            if ((slotOverlayState.wizStep || 1) === 3) renderCircuitSlotSvgNodes(task, taskColor, taskTextColor);
           });
         }
       }

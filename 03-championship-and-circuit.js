@@ -69,7 +69,7 @@
         const grandSlam = podium && uniqueCompounds >= 2 && sectorsCleared === 3;
         const completedTasks = (state.tasks || [])
           .filter(t => t.completed)
-          .map(t => ({ title: t.title, emoji: t.emoji || "🏁", mode: normalizeDriveMode(t.driveMode || t.category, t.tab) }));
+          .map(t => ({ id: t.id, title: t.title, sessionTitle: getSessionTitle(t.id) || "", minutes: Number(t.minutes) || 30, emoji: t.emoji || "🏁", mode: normalizeDriveMode(t.driveMode || t.category, t.tab) }));
         return {
           dateKey,
           circuitId: circuit.id,
@@ -135,6 +135,7 @@
         state.pitQueue = [];
         state.sessionTitles = {};
         state.sessionSectors = {};
+        state.dailyGoalNote = "";
         state.hydration = { dateKey: nextDateKey, totalOz: 0, refills: 0, lastLoggedAt: 0 };
         if (Array.isArray(state.tasks)) {
           state.tasks.forEach(t => {
@@ -340,6 +341,7 @@
         const isChangingTab = lastRenderedView !== null && lastRenderedView !== target;
         lastRenderedView = target;
         state.activeView = target;
+        document.body.classList.toggle("is-cockpit-view", target === "cockpit");
         saveState();
 
         if (isChangingTab) {

@@ -1736,7 +1736,8 @@ ${taskNames}` : ""}</title>
 
           case "circuit-slot-wiz-goto": {
             e.stopPropagation();
-            const stepNum = Math.max(1, Math.min(3, Number(trigger.dataset.wizStep) || 1));
+            const maxSteps = slotOverlayState.mode === "plan" ? 4 : 3;
+            const stepNum = Math.max(1, Math.min(maxSteps, Number(trigger.dataset.wizStep) || 1));
             const tId = trigger.dataset.taskId;
             if (tId) {
               const curStep = Number(slotOverlayState.wizStep) || 1;
@@ -1754,8 +1755,13 @@ ${taskNames}` : ""}</title>
             e.stopPropagation();
             const tId = trigger.dataset.taskId;
             const task = state.tasks.find(item => item.id === tId);
-            if (task && slotOverlayState.mins >= 15) {
-              task.minutes = slotOverlayState.mins;
+            if (task) {
+              if (slotOverlayState.mins >= 15) task.minutes = slotOverlayState.mins;
+              if (slotOverlayState.mode === "plan") {
+                const days = Array.isArray(slotOverlayState.repeatDays) ? slotOverlayState.repeatDays.slice() : [];
+                const freq = slotOverlayState.repeatFreq || inferRepeatFreq(days);
+                task.repeat = freq === "none" ? { freq: "none", days: [] } : { freq, days };
+              }
               saveState();
               renderStrategy();
               if (state.activeView === "cockpit") renderCockpit();
@@ -1763,7 +1769,66 @@ ${taskNames}` : ""}</title>
             GameSfx.confirm();
             closeCircuitSlotOverlay();
             if (typeof showToast === "function") {
-              showToast(`SAVED · ${formatCardDuration(slotOverlayState.mins || 30)}`);
+              const repTxt = (slotOverlayState.mode === "plan" && slotOverlayState.repeatFreq && slotOverlayState.repeatFreq !== "none")
+                ? ` · ${formatRepeatSummary(slotOverlayState.repeatFreq, slotOverlayState.repeatDays).toUpperCase()}`
+                : "";
+              showToast(`SAVED · ${formatCardDuration(slotOverlayState.mins || 30)}${repTxt}`);
+            }
+            break;
+          }
+
+
+          case "circuit-slot-toggle-history": {
+            e.stopPropagation();
+            const tId = trigger.dataset.taskId;
+            if (tId) {
+              slotOverlayState.taskId = tId;
+              const nextHist = slotOverlayState.backView !== "history";
+              slotOverlayState.backView = nextHist ? "history" : "subtasks";
+              GameSfx.tap();
+              const flipper = document.getElementById("cardOverviewFlipper");
+              if (flipper) {
+                flipper.classList.toggle("is-history-flipped", nextHist);
+              } else {
+                openCircuitSlotOverlay(tId);
+              }
+            }
+            break;
+          }
+
+          case "circuit-slot-repeat-freq": {
+            e.stopPropagation();
+            const freq = trigger.dataset.freq || "none";
+            const tId = trigger.dataset.taskId;
+            if (tId) {
+              slotOverlayState.taskId = tId;
+              slotOverlayState.repeatFreq = freq;
+              if (freq === "none") slotOverlayState.repeatDays = [];
+              else if (freq === "daily") slotOverlayState.repeatDays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+              else if (freq === "weekdays") slotOverlayState.repeatDays = ["mon", "tue", "wed", "thu", "fri"];
+              else if (freq === "weekly" && (!slotOverlayState.repeatDays || !slotOverlayState.repeatDays.length)) {
+                slotOverlayState.repeatDays = ["mon", "wed", "fri"];
+              }
+              GameSfx.tap();
+              openCircuitSlotOverlay(tId);
+            }
+            break;
+          }
+
+          case "circuit-slot-repeat-day": {
+            e.stopPropagation();
+            const day = trigger.dataset.day;
+            const tId = trigger.dataset.taskId;
+            if (tId && day) {
+              slotOverlayState.taskId = tId;
+              const cur = Array.isArray(slotOverlayState.repeatDays) ? slotOverlayState.repeatDays.slice() : [];
+              const idx = cur.indexOf(day);
+              if (idx >= 0) cur.splice(idx, 1);
+              else cur.push(day);
+              slotOverlayState.repeatDays = cur;
+              slotOverlayState.repeatFreq = inferRepeatFreq(cur);
+              GameSfx.tap();
+              openCircuitSlotOverlay(tId);
             }
             break;
           }
@@ -1775,21 +1840,9 @@ ${taskNames}` : ""}</title>
             if (tId) {
               slotOverlayState.taskId = tId;
               slotOverlayState.mode = mode;
+              if (mode !== "plan" && (slotOverlayState.wizStep || 1) > 3) slotOverlayState.wizStep = 3;
               GameSfx.tap();
-              const cards = document.querySelectorAll("#circuitSlotModalCard .wiz-status-card");
-              if (cards.length) {
-                cards.forEach(btn => {
-                  const active = btn.dataset.mode === mode;
-                  btn.classList.toggle("is-active", active);
-                  btn.classList.remove("is-pop");
-                  if (active) {
-                    void btn.offsetWidth;
-                    btn.classList.add("is-pop");
-                  }
-                });
-              } else {
-                openCircuitSlotOverlay(tId);
-              }
+              openCircuitSlotOverlay(tId);
             }
             break;
           }
@@ -2051,7 +2104,7 @@ ${taskNames}` : ""}</title>
             state.ers = Math.max(0, state.ers - cost);
             saveState();
             syncThemeAndChrome();
-            showToast(`${modeSpec.label} DEPLOY -${cost}% · ENERGY ${state.ers}%`);
+            showToast(`${modeSpec.label} DEPLOY -${cost}% · ENERGY ${formatErsPercent(state.ers)}%`);
             break;
           }
 
@@ -2060,7 +2113,7 @@ ${taskNames}` : ""}</title>
             state.ers = Math.min(100, state.ers + 15);
             saveState();
             syncThemeAndChrome();
-            showToast(`RECHARGE +15% · ENERGY ${state.ers}%`);
+            showToast(`RECHARGE +15% · ENERGY ${formatErsPercent(state.ers)}%`);
             break;
 
           case "select-cockpit-task": {
@@ -2940,3 +2993,65 @@ ${taskNames}` : ""}</title>
           if (isHydrationCard(openTask)) openCircuitSlotOverlay(openTask.id, slotOverlayState.step);
         }
       }, 60000);
+
+
+      // Interactive drag-down water level on Hydration tumblers
+      (function bindHydrationTumblerDrag() {
+        let activeTumbler = null;
+        const updateFromPointer = (ev, saveNow) => {
+          if (!activeTumbler) return;
+          const rect = activeTumbler.getBoundingClientRect();
+          if (!rect.height) return;
+          const y = Math.max(0, Math.min(rect.height, ev.clientY - rect.top));
+          // Top = full (100%), Bottom = empty (0%)
+          const fillRatio = 1 - (y / rect.height);
+          const waterEl = activeTumbler.querySelector(".hydrate-drag-water");
+          if (waterEl) waterEl.style.height = `${(fillRatio * 100).toFixed(1)}%`;
+          const stage = activeTumbler.closest("#hydrateTumblersStage");
+          if (!stage) return;
+          let drunkTotal = 0;
+          stage.querySelectorAll(".hydrate-drag-tumbler").forEach(el => {
+            const cap = Number(el.dataset.tumblerCap) || HYDRATION_TUMBLER_OZ;
+            const w = el.querySelector(".hydrate-drag-water");
+            const pct = w ? (parseFloat(w.style.height) || 0) : 0;
+            const rem = (pct / 100) * cap;
+            drunkTotal += (cap - rem);
+          });
+          drunkTotal = Math.max(0, Math.min(HYDRATION_GOAL_OZ, Math.round(drunkTotal)));
+          const ozEl = document.getElementById("hydrateMinimalOz");
+          if (ozEl) ozEl.innerHTML = `${drunkTotal}<span>/ ${HYDRATION_GOAL_OZ} OZ</span>`;
+          if (saveNow) {
+            const h = ensureHydrationState();
+            const increased = drunkTotal > (Number(h.totalOz) || 0);
+            h.totalOz = drunkTotal;
+            h.refills = Math.floor(drunkTotal / HYDRATION_TUMBLER_OZ);
+            if (increased) h.lastLoggedAt = Date.now();
+            else if (drunkTotal === 0) h.lastLoggedAt = 0;
+            saveState();
+            if (typeof renderAll === "function") renderAll();
+          }
+        };
+        document.addEventListener("pointerdown", ev => {
+          const t = ev.target && ev.target.closest ? ev.target.closest(".hydrate-drag-tumbler") : null;
+          if (!t) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          activeTumbler = t;
+          activeTumbler.classList.add("is-dragging");
+          try { activeTumbler.setPointerCapture(ev.pointerId); } catch (_) {}
+          updateFromPointer(ev, false);
+        });
+        document.addEventListener("pointermove", ev => {
+          if (!activeTumbler) return;
+          ev.preventDefault();
+          updateFromPointer(ev, false);
+        });
+        const finishDrag = ev => {
+          if (!activeTumbler) return;
+          updateFromPointer(ev, true);
+          activeTumbler.classList.remove("is-dragging");
+          activeTumbler = null;
+        };
+        document.addEventListener("pointerup", finishDrag);
+        document.addEventListener("pointercancel", finishDrag);
+      })();
