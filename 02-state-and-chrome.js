@@ -525,7 +525,7 @@
         sbImg.onerror = function () { this.style.display = "none"; sbFb.style.display = "block"; };
         sbImg.onload = function () { this.style.display = "block"; sbFb.style.display = "none"; };
 
-        document.getElementById("sidebarDriverBadge").textContent = `${driver.tla} · #${driver.number}`;
+        document.getElementById("sidebarDriverBadge").textContent = `#${driver.number} ${driver.tla}`;
         document.getElementById("sidebarDriverName").textContent = driver.name;
         document.getElementById("sidebarDriverTeamSub").textContent = team.name;
 

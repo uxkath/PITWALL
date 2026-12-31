@@ -255,7 +255,7 @@
           calContainer.innerHTML = `
             <div class="champ-cal-header">
               <div>
-                <div class="mono-kicker">CONTINUOUS RACE LOG</div>
+                <div class="mono-kicker">SCHEDULE &amp; RACE LOG</div>
                 <h2 style="margin:2px 0 0; font-family:var(--font-display); font-size:20px; font-weight:700;">${monthTitle}</h2>
               </div>
               <div style="display:flex; align-items:center; gap:6px;">
@@ -270,10 +270,36 @@
         const detailEl = document.getElementById("champDayDetail");
         if (detailEl) {
           const selLog = history[champSelectedDateKey];
+          const [sy, sm, sd] = String(champSelectedDateKey || todayKey).split("-").map(Number);
+          const selDateObj = (sy && sm && sd) ? new Date(sy, sm - 1, sd) : new Date();
+          const dowKeys = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+          const selDowKey = dowKeys[selDateObj.getDay()];
+          const selDateNice = selDateObj.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }).toUpperCase();
+          const repeatTasks = (state.tasks || []).filter(t => {
+            if (!t.repeat || typeof t.repeat !== "object") return false;
+            if (t.repeat.freq === "daily") return true;
+            if (t.repeat.freq === "weekdays") return ["mon","tue","wed","thu","fri"].includes(selDowKey);
+            return Array.isArray(t.repeat.days) && t.repeat.days.includes(selDowKey);
+          });
+          const schedHtml = repeatTasks.length ? `
+            <div style="margin-top:12px;">
+              <div class="mono-kicker" style="margin-bottom:8px;">SCHEDULED TASKS</div>
+              <div class="cal-schedule-cards-grid">
+                ${repeatTasks.map((rt, idx) => {
+                  const hrs = getTaskAssignedHours(rt.id);
+                  const slotTxt = hrs.length ? hrs.map(h => formatHour12(h)).join(", ") : "";
+                  return `<div class="cal-schedule-card-item">
+                    ${slotTxt ? `<div class="cal-schedule-card-time">${esc(slotTxt)}</div>` : ""}
+                    ${buildCardHtml(rt, idx, { showSessionTitle: true })}
+                  </div>`;
+                }).join("")}
+              </div>
+            </div>` : "";
           if (!selLog) {
             detailEl.innerHTML = `
-              <div style="padding:12px 14px; border-radius:10px; border:1px dashed rgba(15,23,42,0.18); font-family:var(--font-mono); font-size:11px; color:var(--text-secondary);">
-                ${champSelectedDateKey} · No race telemetry logged on this date yet.
+              <div style="padding:14px 16px; border-radius:12px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.72);">
+                <div class="mono-kicker">${esc(selDateNice)} · ${champSelectedDateKey}</div>
+                ${schedHtml || `<div style="font-family:var(--font-mono); font-size:11px; color:var(--text-secondary); margin-top:6px;">No tasks scheduled or logged on this day.</div>`}
               </div>
             `;
           } else {
@@ -283,7 +309,7 @@
               <div style="padding:14px 16px; border-radius:12px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.82);">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
                   <div>
-                    <div class="mono-kicker">${selLog.dateKey} · ${cSpec.flag} ${cSpec.name.toUpperCase()}</div>
+                    <div class="mono-kicker">${esc(selDateNice)} · ${cSpec.flag} ${cSpec.name.toUpperCase()}</div>
                     <div style="font-family:var(--font-display); font-size:17px; font-weight:700; margin-top:2px;">
                       ${selLog.score} / ${selLog.targetPts} XP · ${tSpec ? `${tSpec.name} ${tSpec.chassis}` : "Pitwall"}
                     </div>
@@ -291,13 +317,14 @@
                   <span class="forecast-badge ${selLog.podium ? "is-good" : "is-warn"}">${selLog.grandSlam ? "👑 GRAND SLAM" : (selLog.podium ? "🏁 PODIUM" : "XP LOGGED")}</span>
                 </div>
                 <div style="font-family:var(--font-mono); font-size:10.5px; color:var(--text-secondary); margin-bottom:8px;">
-                  ENDING ERS: ${selLog.ers}% · OVERFLOW WASTED: ${selLog.ersWasted}% · COMPOUNDS: ${selLog.compoundsUsed} · SECTORS: ${selLog.sectorsCleared}/3
+                  ENDING ERS: ${formatErsPercent(selLog.ers)}% · OVERFLOW WASTED: ${selLog.ersWasted}% · COMPOUNDS: ${selLog.compoundsUsed} · SECTORS: ${selLog.sectorsCleared}/3
                 </div>
                 ${(selLog.completedTasks && selLog.completedTasks.length) ? `
                   <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                    ${selLog.completedTasks.map(ct => `<span style="font-family:var(--font-mono); font-size:10px; font-weight:700; padding:3px 8px; border-radius:999px; background:rgba(15,23,42,0.06);">${esc(ct.emoji)} ${esc(ct.title)}</span>`).join("")}
+                    ${selLog.completedTasks.map(ct => `<span style="font-family:var(--font-mono); font-size:10px; font-weight:700; padding:3px 8px; border-radius:999px; background:rgba(15,23,42,0.06);">${esc(ct.emoji)} ${esc(ct.sessionTitle || ct.title)}</span>`).join("")}
                   </div>
                 ` : `<div style="font-family:var(--font-mono); font-size:10px; color:var(--text-muted);">No completed tasks logged yet.</div>`}
+                ${schedHtml}
               </div>
             `;
           }

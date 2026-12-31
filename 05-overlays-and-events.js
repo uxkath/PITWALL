@@ -1179,6 +1179,21 @@ ${taskNames}` : ""}</title>
             closeLineupModal();
             break;
 
+          case "circuit-subtab": {
+            const tab = trigger.dataset.subtab === "calendar" ? "calendar" : "today";
+            const todaySec = document.getElementById("circuitTodaySection");
+            const calSec = document.getElementById("circuitCalendarSection");
+            const todayBtn = document.getElementById("circuitSubtabTodayBtn");
+            const calBtn = document.getElementById("circuitSubtabCalendarBtn");
+            if (todaySec) todaySec.style.display = tab === "today" ? "" : "none";
+            if (calSec) calSec.style.display = tab === "calendar" ? "" : "none";
+            if (todayBtn) { todayBtn.classList.toggle("is-active", tab === "today"); todayBtn.setAttribute("aria-selected", String(tab === "today")); }
+            if (calBtn) { calBtn.classList.toggle("is-active", tab === "calendar"); calBtn.setAttribute("aria-selected", String(tab === "calendar")); }
+            if (tab === "calendar") renderChampionship();
+            GameSfx.tap();
+            break;
+          }
+
           case "prev-champ-month": {
             champViewMonth -= 1;
             if (champViewMonth < 0) { champViewMonth = 11; champViewYear -= 1; }
