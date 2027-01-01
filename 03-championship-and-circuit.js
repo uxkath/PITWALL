@@ -1287,6 +1287,37 @@
           }
 
           const queueIds = ensurePitQueue();
+          const _vKeyAny = window.circuitViewDateKey || (state.activeDateKey || getLocalDateKey());
+          const [_ay, _am, _ad] = _vKeyAny.split("-").map(Number);
+          const _anyDayKey = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date(_ay, _am - 1, _ad).getDay()];
+          state.tasks.forEach(t => {
+            if (!t || !Array.isArray(t.schedules)) return;
+            const matchesAnytime = t.schedules.some(sc => {
+              if (!sc || (!sc.anytime && sc.startHour !== null && sc.startHour !== undefined)) return false;
+              const fq = sc.freq || "none";
+              const ds = Array.isArray(sc.days) ? sc.days : [];
+              if (fq === "daily" || ds.length === 7) return true;
+              if (fq === "weekdays") return ["mon", "tue", "wed", "thu", "fri"].includes(_anyDayKey);
+              if (ds.includes(_anyDayKey)) return true;
+              return fq === "none" && _vKeyAny === (state.activeDateKey || getLocalDateKey());
+            });
+            if (!matchesAnytime) return;
+            const isDone = Boolean(t.completed);
+            const cardHtml = buildCardHtml(t, 0, { showSessionTitle: true });
+            items.push(`
+              <div class="day-timeline-row is-card-row is-anytime-row" data-task-id="${esc(t.id)}">
+                <span class="day-timeline-time is-queue-time">ANY</span>
+                <div class="day-timeline-card-wrap${isDone ? " is-task-done" : ""}">
+                  ${cardHtml}
+                  <div class="day-timeline-card-actions">
+                    <button type="button" class="day-timeline-card-btn is-icon is-check${isDone ? " is-done" : ""}" data-action="timeline-quick-toggle-done" data-task-id="${esc(t.id)}" aria-label="${isDone ? "Mark to-do" : "Mark finished"}" title="${isDone ? "Mark to-do" : "Mark finished"}">✓</button>
+                    <button type="button" class="day-timeline-card-btn is-icon" data-action="launch-task-hud" data-task-id="${esc(t.id)}" aria-label="Start task" title="Start">▶</button>
+                  </div>
+                </div>
+              </div>
+            `);
+          });
+
           queueIds.forEach((qId, qIdx) => {
             const t = state.tasks.find(x => x.id === qId);
             if (!t) return;

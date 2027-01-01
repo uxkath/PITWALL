@@ -3595,10 +3595,11 @@
         border: 0 !important;
         border-radius: 0 !important;
         box-shadow: none !important;
+        overflow: hidden !important;
       }
       #view-cockpit .halo-arch-stage {
-        margin-bottom: 0 !important;
-        transform: translateY(6px) !important;
+        margin-bottom: -4px !important;
+        transform: translateY(0) !important;
       }
     }
     /* === END EDGE-TO-EDGE FULLSCREEN COCKPIT === */
@@ -4067,4 +4068,90 @@
       opacity: 0.42;
       filter: grayscale(0.45);
       cursor: not-allowed;
+    }
+    .circuit-slot-subtle-btn.is-anytime-btn.is-active {
+      background: color-mix(in srgb, var(--team-color) 18%, rgba(255, 255, 255, 0.92));
+      border-color: var(--team-color-border);
+      color: var(--text-primary);
+    }
+    body.theme-dark .circuit-slot-subtle-btn.is-anytime-btn.is-active {
+      background: color-mix(in srgb, var(--team-color) 28%, rgba(30, 33, 40, 0.95));
+      color: #ffffff;
+    }
+
+    /* Seamless single-layer frosted glass clipped to the exact curved halo visor mountain arch */
+    .cockpit-glass-cowl {
+      position: relative;
+      margin: auto auto -18px auto;
+      padding: 0;
+      width: min(100%, 1180px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      z-index: 2;
+      box-sizing: border-box;
+    }
+    .cockpit-glass-cowl::before {
+      content: "";
+      position: absolute;
+      top: -8px;
+      left: 50%;
+      width: max(100%, 100vw);
+      bottom: -48px;
+      transform: translateX(-50%);
+      pointer-events: none;
+      z-index: 0;
+      clip-path: url(#haloCanopyClipPath);
+      -webkit-clip-path: url(#haloCanopyClipPath);
+      background: linear-gradient(
+        180deg,
+        rgba(10, 18, 32, 0.14) 0%,
+        rgba(7, 13, 24, 0.22) 48%,
+        rgba(5, 9, 18, 0.32) 100%
+      );
+      backdrop-filter: blur(11px) saturate(128%);
+      -webkit-backdrop-filter: blur(11px) saturate(128%);
+    }
+    .cockpit-glass-rim {
+      position: absolute;
+      top: -8px;
+      left: 50%;
+      width: max(100%, 100vw);
+      height: calc(100% + 8px + 48px);
+      transform: translateX(-50%);
+      pointer-events: none;
+      z-index: 1;
+      overflow: visible;
+    }
+    .cockpit-glass-cowl > .halo-arch-stage,
+    .cockpit-glass-cowl > .halo-controls-dock {
+      position: relative;
+      z-index: 2;
+    }
+    .cockpit-glass-cowl .wheel-controls-panel {
+      background: rgba(9, 15, 27, 0.42) !important;
+      border: 1px solid rgba(255, 255, 255, 0.14) !important;
+      backdrop-filter: blur(10px) saturate(125%);
+      -webkit-backdrop-filter: blur(10px) saturate(125%);
+    }
+    @media (max-width: 768px) {
+      .cockpit-glass-cowl {
+        width: 100%;
+      }
+    }
+    .wheel-controls-panel.is-compact-dock {
+      padding: 8px 14px !important;
+      border-radius: 999px !important;
+      min-width: 0 !important;
+      width: auto !important;
+    }
+    .wheel-controls-panel.is-compact-dock .wheel-btn-row {
+      gap: 12px !important;
+    }
+    .cockpit-glass-cowl > .halo-controls-dock {
+      margin-top: 2px !important;
+      margin-bottom: 6px !important;
     }

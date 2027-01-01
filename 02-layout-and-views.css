@@ -19,8 +19,8 @@
     }
 
     #cockpitHeroCardsStrip .collectible-task-card.is-cockpit-active {
-      box-shadow: 0 0 0 2px var(--team-color), 0 10px 22px color-mix(in srgb, var(--team-color) 36%, transparent);
-      transform: translateX(-5px) scale(1.03);
+      box-shadow: 0 0 0 2px var(--cat-accent, var(--team-color)), 0 10px 22px color-mix(in srgb, var(--cat-accent, var(--team-color)) 38%, transparent);
+      transform: translateX(0) scale(1.02);
       opacity: 1;
       z-index: 4;
     }
@@ -334,7 +334,6 @@
       max-width: calc(100vw - 24px);
       border-radius: 16px;
       border: 1px solid rgba(255, 255, 255, 0.16);
-      border-right: 3.5px solid var(--team-color);
       background: linear-gradient(155deg, rgba(8, 10, 14, 0.94) 0%, rgba(14, 17, 22, 0.96) 100%);
       backdrop-filter: var(--glass-heavy-blur);
       -webkit-backdrop-filter: var(--glass-heavy-blur);

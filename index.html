@@ -308,11 +308,10 @@
                 </div>
               </div>
               <svg class="cockpit-mini-circuit-svg" id="cockpitMiniCircuitSvg" viewBox="76 8 498 272" aria-label="Mini Time Circuit Map">
-                <path id="cockpitMiniBasePath" fill="none" stroke="rgba(15, 23, 42, 0.9)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
-                <path id="cockpitMiniArc1" fill="none" stroke="#EF1A2D" stroke-width="3.5" stroke-linecap="round" opacity="0.92" />
-                <path id="cockpitMiniArc2" fill="none" stroke="#00AEEF" stroke-width="3.5" stroke-linecap="round" opacity="0.92" />
-                <path id="cockpitMiniArc3" fill="none" stroke="#FFD100" stroke-width="3.5" stroke-linecap="round" opacity="0.92" />
-                <line id="cockpitMiniSfLine" stroke="#ffffff" stroke-width="2.5" stroke-dasharray="4 3" />
+                <path id="cockpitMiniBasePath" fill="none" stroke="rgba(15, 23, 42, 0.92)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+                <path id="cockpitMiniNeutralTrack" fill="none" stroke="rgba(148, 163, 184, 0.30)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+                <g id="cockpitMiniPaintedArcs"></g>
+                <line id="cockpitMiniSfLine" stroke="rgba(255,255,255,0.65)" stroke-width="2.2" stroke-dasharray="4 3" />
                 <g id="cockpitMiniNodes"></g>
                 <g id="cockpitMiniCarMarker"></g>
               </svg>
@@ -322,8 +321,35 @@
           <button type="button" class="cockpit-timeline-toggle" id="cockpitTimelineToggleBtn" data-action="toggle-cockpit-timeline" aria-expanded="true">TIMELINE ›</button>
           <div class="cockpit-hero-cards-strip" id="cockpitHeroCardsStrip" aria-label="Time Circuit Task Cards"></div>
 
-          <div class="halo-arch-stage" style="margin-top:auto; margin-bottom:-14px; transform:translateY(16px);">
-            <svg class="halo-arch-svg" viewBox="0 0 980 335" aria-label="Curved F1 Halo Telemetry HUD">
+          <div class="cockpit-glass-cowl">
+            <svg width="0" height="0" style="position:absolute; pointer-events:none;" aria-hidden="true">
+              <defs>
+                <clipPath id="haloCanopyClipPath" clipPathUnits="objectBoundingBox">
+                  <path d="M 0 1 L 0 0.56 C 0.015 0.51 0.03 0.48 0.045 0.45 C 0.175 0.23 0.32 0.18 0.40 0.11 C 0.445 0.075 0.47 0.035 0.50 0.035 C 0.53 0.035 0.555 0.075 0.60 0.11 C 0.68 0.18 0.825 0.23 0.955 0.45 C 0.97 0.48 0.985 0.51 1 0.56 L 1 1 Z" />
+                </clipPath>
+              </defs>
+            </svg>
+            <svg class="cockpit-glass-rim" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="haloGlassRimFade" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="rgba(226, 244, 255, 0)" />
+                  <stop offset="14%" stop-color="rgba(226, 244, 255, 0.38)" />
+                  <stop offset="50%" stop-color="rgba(226, 244, 255, 0.82)" />
+                  <stop offset="86%" stop-color="rgba(226, 244, 255, 0.38)" />
+                  <stop offset="100%" stop-color="rgba(226, 244, 255, 0)" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M 0 0.56 C 0.015 0.51 0.03 0.48 0.045 0.45 C 0.175 0.23 0.32 0.18 0.40 0.11 C 0.445 0.075 0.47 0.035 0.50 0.035 C 0.53 0.035 0.555 0.075 0.60 0.11 C 0.68 0.18 0.825 0.23 0.955 0.45 C 0.97 0.48 0.985 0.51 1 0.56"
+                fill="none"
+                stroke="url(#haloGlassRimFade)"
+                stroke-width="1.7"
+                vector-effect="non-scaling-stroke"
+                stroke-linecap="round"
+              />
+            </svg>
+          <div class="halo-arch-stage" style="margin-top:0; margin-bottom:-4px; transform:translateY(0);">
+            <svg class="halo-arch-svg" viewBox="60 18 860 232" aria-label="Curved F1 Halo Telemetry HUD">
               <defs>
                 <linearGradient id="haloArmGrad" x1="0%" y1="100%" x2="100%" y2="0%">
                   <stop offset="0%" stop-color="rgba(10, 16, 28, 0.92)" />
@@ -341,32 +367,32 @@
                   <stop offset="100%" stop-color="#38bdf8" />
                 </linearGradient>
                 <radialGradient id="haloCenterGlow" cx="50%" cy="45%" r="55%">
-                  <stop offset="0%" stop-color="rgba(28, 44, 68, 0.82)" />
-                  <stop offset="100%" stop-color="rgba(6, 10, 18, 0.95)" />
+                  <stop offset="0%" stop-color="rgba(22, 34, 54, 0.92)" />
+                  <stop offset="100%" stop-color="rgba(6, 10, 18, 0.98)" />
                 </radialGradient>
                 <linearGradient id="haloLeftWingFill" x1="100%" y1="0%" x2="0%" y2="55%">
-                  <stop offset="0%" stop-color="rgba(14, 22, 38, 0.90)" />
-                  <stop offset="65%" stop-color="rgba(11, 18, 32, 0.72)" />
-                  <stop offset="92%" stop-color="rgba(11, 18, 32, 0.22)" />
-                  <stop offset="100%" stop-color="rgba(11, 18, 32, 0)" />
+                  <stop offset="0%" stop-color="rgba(11, 18, 32, 0.96)" />
+                  <stop offset="65%" stop-color="rgba(10, 16, 28, 0.88)" />
+                  <stop offset="92%" stop-color="rgba(10, 16, 28, 0.45)" />
+                  <stop offset="100%" stop-color="rgba(10, 16, 28, 0.08)" />
                 </linearGradient>
                 <linearGradient id="haloLeftWingStroke" x1="100%" y1="0%" x2="0%" y2="55%">
-                  <stop offset="0%" stop-color="rgba(255, 255, 255, 0.34)" />
-                  <stop offset="55%" stop-color="rgba(255, 255, 255, 0.22)" />
-                  <stop offset="88%" stop-color="rgba(255, 255, 255, 0.06)" />
-                  <stop offset="100%" stop-color="rgba(255, 255, 255, 0)" />
+                  <stop offset="0%" stop-color="rgba(255, 255, 255, 0.46)" />
+                  <stop offset="55%" stop-color="rgba(255, 255, 255, 0.34)" />
+                  <stop offset="88%" stop-color="rgba(255, 255, 255, 0.14)" />
+                  <stop offset="100%" stop-color="rgba(255, 255, 255, 0.03)" />
                 </linearGradient>
                 <linearGradient id="haloRightWingFill" x1="0%" y1="0%" x2="100%" y2="55%">
-                  <stop offset="0%" stop-color="rgba(14, 22, 38, 0.90)" />
-                  <stop offset="65%" stop-color="rgba(11, 18, 32, 0.72)" />
-                  <stop offset="92%" stop-color="rgba(11, 18, 32, 0.22)" />
-                  <stop offset="100%" stop-color="rgba(11, 18, 32, 0)" />
+                  <stop offset="0%" stop-color="rgba(11, 18, 32, 0.96)" />
+                  <stop offset="65%" stop-color="rgba(10, 16, 28, 0.88)" />
+                  <stop offset="92%" stop-color="rgba(10, 16, 28, 0.45)" />
+                  <stop offset="100%" stop-color="rgba(10, 16, 28, 0.08)" />
                 </linearGradient>
                 <linearGradient id="haloRightWingStroke" x1="0%" y1="0%" x2="100%" y2="55%">
-                  <stop offset="0%" stop-color="rgba(255, 255, 255, 0.34)" />
-                  <stop offset="55%" stop-color="rgba(255, 255, 255, 0.22)" />
-                  <stop offset="88%" stop-color="rgba(255, 255, 255, 0.06)" />
-                  <stop offset="100%" stop-color="rgba(255, 255, 255, 0)" />
+                  <stop offset="0%" stop-color="rgba(255, 255, 255, 0.46)" />
+                  <stop offset="55%" stop-color="rgba(255, 255, 255, 0.34)" />
+                  <stop offset="88%" stop-color="rgba(255, 255, 255, 0.14)" />
+                  <stop offset="100%" stop-color="rgba(255, 255, 255, 0.03)" />
                 </linearGradient>
                 <linearGradient id="haloVisorFade" x1="0%" y1="0%" x2="100%" y2="0%">
                   <stop offset="0%" stop-color="rgba(226, 244, 255, 0)" />
@@ -375,58 +401,25 @@
                   <stop offset="82%" stop-color="rgba(226, 244, 255, 0.42)" />
                   <stop offset="100%" stop-color="rgba(226, 244, 255, 0)" />
                 </linearGradient>
-                <path id="haloLeftEnergyLabelPath" d="M 66 240 Q 158 174 282 146" />
-                <path id="haloRightGearsTitlePath" d="M 744 142 Q 828 164 904 218" />
-                <path id="haloRightRpmLabelPath" d="M 734 190 Q 822 214 900 272" />
+                <linearGradient id="haloCanopyGlass" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="rgba(12, 20, 36, 0.24)" />
+                  <stop offset="52%" stop-color="rgba(8, 14, 26, 0.36)" />
+                  <stop offset="100%" stop-color="rgba(6, 10, 20, 0.44)" />
+                </linearGradient>
+                <path id="haloLeftEnergyLabelPath" d="M 64 178 Q 166 150 284 140" />
+                <path id="haloRightGearsTitlePath" d="M 744 134 Q 828 144 906 168" />
+                <path id="haloRightRpmLabelPath" d="M 734 182 Q 822 194 902 222" />
               </defs>
 
-              <!-- Tight glowing visor dome arching cleanly above the center dial -->
-              <path
-                d="M 36 220 C 170 110 315 88 395 56 C 435 40 460 20 490 20 C 520 20 545 40 585 56 C 665 88 810 110 944 220"
-                fill="none"
-                stroke="url(#haloVisorFade)"
-                stroke-width="1.4"
-                stroke-linecap="round"
-              />
 
-              <!-- Module 1: Left Wing Panel (continuous Halo arch + R=166 concentric inner edge) -->
-              <path
-                d="M 16 260 Q 152 134 320.9 109.8 Q 332.9 106.8 329.9 117.8 A 166 166 0 0 0 331.4 183.8 Q 334.4 194.8 322.4 191.8 Q 170 218 54 316 Z"
-                fill="url(#haloLeftWingFill)"
-                stroke="none"
-              />
-              <path
-                d="M 16 260 Q 152 134 320.9 109.8 Q 332.9 106.8 329.9 117.8 A 166 166 0 0 0 331.4 183.8 Q 334.4 194.8 322.4 191.8 Q 170 218 54 316"
-                fill="none"
-                stroke="url(#haloLeftWingStroke)"
-                stroke-width="1.1"
-                stroke-linecap="round"
-              />
-              <g id="haloLeftSectorsGroup"></g>
-              <path
-                d="M 74 256 Q 166 190 290 162"
-                fill="none"
-                stroke="rgba(255, 255, 255, 0.16)"
-                stroke-width="7"
-                stroke-linecap="round"
-              />
-              <path
-                id="haloLeftEnergyArc"
-                d="M 74 256 Q 166 190 290 162"
-                fill="none"
-                stroke="#38bdf8"
-                stroke-width="7"
-                stroke-linecap="round"
-                pathLength="100"
-                stroke-dasharray="100"
-                stroke-dashoffset="54"
-              />
-
+              <!-- Glowing rim moved to full-bleed .cockpit-glass-rim SVG so it always aligns with glass edge -->
 
               <!-- Module 2: Left Side Pod (RECHARGE + 10 radial segments + angled BRAKE) -->
-              <g id="haloLeftPodGroup"></g>
-              <g id="haloErsRadialGroup"></g>
-              <text x="348" y="232" text-anchor="middle" fill="rgba(241, 245, 249, 0.92)" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="10" letter-spacing="0.9">BRAKE</text>
+              <g>
+                <g id="haloLeftPodGroup"></g>
+                <g id="haloErsRadialGroup"></g>
+                <text x="336" y="232" text-anchor="middle" fill="rgba(241, 245, 249, 0.92)" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="10" letter-spacing="0.9">BRAKE</text>
+              </g>
 
               <!-- Module 3: Center Dial with Thin Outer Rim & Open Bottom Battery Cutout -->
               <circle cx="490" cy="148" r="93" fill="url(#haloCenterGlow)" />
@@ -462,66 +455,14 @@
                 stroke-dasharray="456"
                 stroke-dashoffset="456"
               />
-              <!-- Bottom Cutout Battery Silhouette with Right Terminal Nub -->
-              <rect x="454" y="226" width="68" height="22" rx="4" fill="#0b1322" stroke="#38bdf8" stroke-width="1.5" />
-              <rect x="522" y="232" width="4" height="10" rx="1.5" fill="#38bdf8" />
-              <text id="haloCenterErsBadge" x="488" y="241" text-anchor="middle" fill="#e0f2fe" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="11">⚡ 84%</text>
 
               <!-- Module 4: Right Side Pod (DEPLOY + 10 radial segments + angled THROTTLE) -->
-              <g id="haloRightPodGroup"></g>
-              <g id="haloPaceRadialGroup"></g>
-              <text x="632" y="232" text-anchor="middle" fill="rgba(241, 245, 249, 0.92)" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="10" letter-spacing="0.9">THROTTLE</text>
-
-              <!-- Module 5: Right Wing Panel (continuous Halo arch + R=166 concentric inner edge) -->
-              <path
-                d="M 964 260 Q 828 134 659.1 109.8 Q 647.1 106.8 650.1 117.8 A 166 166 0 0 1 648.6 183.8 Q 645.6 194.8 657.6 191.8 Q 810 218 926 316 Z"
-                fill="url(#haloRightWingFill)"
-                stroke="none"
-              />
-              <path
-                d="M 964 260 Q 828 134 659.1 109.8 Q 647.1 106.8 650.1 117.8 A 166 166 0 0 1 648.6 183.8 Q 645.6 194.8 657.6 191.8 Q 810 218 926 316"
-                fill="none"
-                stroke="url(#haloRightWingStroke)"
-                stroke-width="1.1"
-                stroke-linecap="round"
-              />
-              <!-- Inner-left ACTIVE AERO (flush inside rounded corner, no border box) -->
-              <g transform="translate(680, 129) rotate(12)">
-                <text x="27" y="13" text-anchor="middle" fill="rgba(226,232,240,0.92)" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="8.5" letter-spacing="0.6">ACTIVE</text>
-                <text x="27" y="23" text-anchor="middle" fill="rgba(226,232,240,0.92)" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="8.5" letter-spacing="0.6">AERO</text>
-                <rect id="haloAeroBar1" x="10" y="31" width="34" height="3.2" rx="1.5" fill="#38bdf8" />
-                <rect id="haloAeroBar2" x="10" y="39" width="34" height="3.2" rx="1.5" fill="rgba(255,255,255,0.28)" />
+              <g>
+                <g id="haloRightPodGroup"></g>
+                <g id="haloPaceRadialGroup"></g>
+                <text x="644" y="232" text-anchor="middle" fill="rgba(241, 245, 249, 0.92)" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="10" letter-spacing="0.9">THROTTLE</text>
               </g>
-              <text fill="rgba(226,232,240,0.88)" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="9" letter-spacing="1.2">
-                <textPath href="#haloRightGearsTitlePath" startOffset="48%" text-anchor="middle">GEARS</textPath>
-              </text>
-              <g id="haloCurvedGearGroup"></g>
-              <path
-                d="M 738 174 Q 828 196 908 256"
-                fill="none"
-                stroke="rgba(255, 255, 255, 0.16)"
-                stroke-width="4"
-                stroke-linecap="round"
-              />
-              <path
-                id="haloRightRpmArc"
-                d="M 738 174 Q 828 196 908 256"
-                fill="none"
-                stroke="var(--team-color)"
-                stroke-width="4"
-                stroke-linecap="round"
-                stroke-dasharray="220"
-                stroke-dashoffset="110"
-              />
-              <text fill="rgba(203, 213, 225, 0.85)" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="9.5" letter-spacing="0.8">
-                <textPath href="#haloRightRpmLabelPath" startOffset="1%">0</textPath>
-              </text>
-              <text fill="rgba(203, 213, 225, 0.85)" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="9.5" letter-spacing="0.8">
-                <textPath href="#haloRightRpmLabelPath" startOffset="48%" text-anchor="middle">RPM x1000</textPath>
-              </text>
-              <text fill="rgba(203, 213, 225, 0.85)" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="9.5" letter-spacing="0.8">
-                <textPath href="#haloRightRpmLabelPath" startOffset="98%" text-anchor="end" id="haloEngineerTextPath">15</textPath>
-              </text>
+
             </svg>
 
             <div class="halo-center-overlay">
@@ -536,27 +477,14 @@
           </div>
 
           <div class="halo-controls-dock">
-            <div class="glass-panel wheel-controls-panel">
-              <div class="mono-kicker">STINT CONTROLS</div>
+            <div class="glass-panel wheel-controls-panel is-compact-dock">
               <div class="wheel-btn-row">
-                <div class="wheel-btn-item">
-                  <button type="button" class="wheel-circle-btn wheel-engage" id="cockpitStartPauseBtn" data-action="hud-toggle-run" aria-label="Engage or Pause">▶</button>
-                  <span class="wheel-btn-label" id="cockpitStartPauseLabel">ENGAGE</span>
-                </div>
-                <div class="wheel-btn-item">
-                  <button type="button" class="wheel-circle-btn wheel-plus" data-action="hud-add-5m" aria-label="Add 5 Minutes">+5M</button>
-                  <span class="wheel-btn-label">+5 MIN</span>
-                </div>
-                <div class="wheel-btn-item">
-                  <button type="button" class="wheel-circle-btn wheel-complete" data-action="hud-complete-task" aria-label="Complete Task">✓</button>
-                  <span class="wheel-btn-label">DONE</span>
-                </div>
-                <div class="wheel-btn-item">
-                  <button type="button" class="wheel-circle-btn wheel-reset" data-action="hud-reset-timer" aria-label="Reset Timer">↺</button>
-                  <span class="wheel-btn-label">RESET</span>
-                </div>
+                <button type="button" class="wheel-circle-btn wheel-engage" id="cockpitStartPauseBtn" data-action="hud-toggle-run" aria-label="Engage or Pause" title="Engage / Pause">▶</button>
+                <button type="button" class="wheel-circle-btn wheel-complete" data-action="hud-complete-task" aria-label="Complete Task" title="Done">✓</button>
+                <button type="button" class="wheel-circle-btn wheel-reset" data-action="hud-reset-timer" aria-label="Reset Timer" title="Reset">↺</button>
               </div>
             </div>
+          </div>
           </div>
 
           <div class="cockpit-bottom-left-actions">

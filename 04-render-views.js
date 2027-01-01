@@ -462,7 +462,8 @@
           }
           return;
         }
-        if (!isCockpitVisible || !state.timerRunning) {
+        const curSpeed = Number(cockpitTrackState.speed) || 0;
+        if (!isCockpitVisible || (!state.timerRunning && curSpeed <= 0.02)) {
           if (cockpitTrackState.rafId) {
             cancelAnimationFrame(cockpitTrackState.rafId);
             cockpitTrackState.rafId = 0;
@@ -476,7 +477,8 @@
           const view = document.getElementById("view-cockpit");
           const vBg = document.getElementById("cockpitBgVideo");
           const gBg = document.getElementById("cockpitBgGif");
-          if (!view || !view.classList.contains("active") || !state.timerRunning || (vBg && vBg.classList.contains("is-active")) || (gBg && gBg.classList.contains("is-active"))) {
+          const liveSpeed = Number(cockpitTrackState.speed) || 0;
+          if (!view || !view.classList.contains("active") || (!state.timerRunning && liveSpeed <= 0.02) || (vBg && vBg.classList.contains("is-active")) || (gBg && gBg.classList.contains("is-active"))) {
             cockpitTrackState.rafId = 0;
             cockpitTrackState.lastTs = 0;
             return;
@@ -484,6 +486,13 @@
           const dt = cockpitTrackState.lastTs ? (ts - cockpitTrackState.lastTs) / 1000 : 0.016;
           cockpitTrackState.lastTs = ts;
           drawCockpitPerspectiveTrack(dt);
+          if (state.timerRunning) {
+            const nowMs = Date.now();
+            if (!window._miniCircuitLastTick || nowMs - window._miniCircuitLastTick > 450) {
+              window._miniCircuitLastTick = nowMs;
+              renderCockpitTopLeftHud();
+            }
+          }
           cockpitTrackState.rafId = requestAnimationFrame(step);
         };
         cockpitTrackState.rafId = requestAnimationFrame(step);
@@ -515,225 +524,364 @@
         const modeKey = task ? normalizeDriveMode(task.driveMode || task.category, task.tab) : "CRUISE";
         const isRunning = !!state.timerRunning;
         const vsc = !!state.vscActive;
-        const speedMult = vsc
-          ? 0.9
-          : isRunning
-            ? (modeKey === "OVERTAKE" ? 3.8 : modeKey === "BOOST" ? 2.6 : 1.7)
-            : 0.45;
+        const targetSpeed = !isRunning
+          ? 0
+          : vsc
+            ? 1.1
+            : (modeKey === "OVERTAKE" ? 6.2 : modeKey === "BOOST" ? 4.4 : 2.9);
 
-        if (dtSec > 0) {
-          cockpitTrackState.dist += speedMult * Math.min(dtSec, 0.08);
+        if (typeof cockpitTrackState.speed !== "number" || !Number.isFinite(cockpitTrackState.speed)) {
+          cockpitTrackState.speed = 0;
         }
-
+        if (dtSec > 0) {
+          const dt = Math.min(dtSec, 0.08);
+          // Firm F1 braking when decelerating, brisk throttle pull when accelerating
+          const rate = targetSpeed < cockpitTrackState.speed ? 4.2 : 2.8;
+          const k = 1 - Math.exp(-dt * rate);
+          cockpitTrackState.speed += (targetSpeed - cockpitTrackState.speed) * k;
+          if (!isRunning && cockpitTrackState.speed < 0.02) cockpitTrackState.speed = 0;
+          cockpitTrackState.dist += cockpitTrackState.speed * dt;
+        }
         const dist = cockpitTrackState.dist;
+        const nowSec = (performance && performance.now ? performance.now() : Date.now()) / 1000;
+
+        // Team-driven 2-tone neon palette (grid floor color + wireframe mountain color)
+        const teamObj = (typeof getTeam === "function" ? getTeam() : null) || null;
+        const teamId = (teamObj && teamObj.id) ? String(teamObj.id).toLowerCase() : "mercedes";
+        const TEAM_CANVAS_PALETTES = {
+          mercedes: {
+            grid: "#00D2BE",     // Petronas teal
+            wire: "#38bdf8",     // Electric silver-cyan peaks
+            sunTop: "#e6fffb",
+            sunMid: "#00f0d8",
+            sunBot: "#0284c7",
+            glow: "#00D2BE",
+            horizonBg: "#04161e"
+          },
+          ferrari: {
+            grid: "#ff2a3c",     // Rosso Corsa neon
+            wire: "#fbbf24",     // Scuderia gold peaks
+            sunTop: "#fef08a",
+            sunMid: "#ff5c38",
+            sunBot: "#b91c1c",
+            glow: "#ef4444",
+            horizonBg: "#1b0509"
+          },
+          redbull: {
+            grid: "#3b82f6",     // Electric racing blue
+            wire: "#f43f5e",     // Red Bull crimson peaks
+            sunTop: "#fef08a",
+            sunMid: "#f97316",
+            sunBot: "#2563eb",
+            glow: "#3b82f6",
+            horizonBg: "#070d24"
+          },
+          mclaren: {
+            grid: "#ff8000",     // Papaya neon
+            wire: "#22d3ee",     // Gulf/electric cyan peaks
+            sunTop: "#fef9c3",
+            sunMid: "#fb923c",
+            sunBot: "#ea580c",
+            glow: "#ff8000",
+            horizonBg: "#1a0c04"
+          }
+        };
+        const parseHex = hx => {
+          const clean = String(hx || "#00D2BE").replace("#", "");
+          return [
+            parseInt(clean.slice(0, 2), 16) || 0,
+            parseInt(clean.slice(2, 4), 16) || 0,
+            parseInt(clean.slice(4, 6), 16) || 0
+          ];
+        };
+        const rgba = (hx, a) => {
+          const [r, g, b] = parseHex(hx);
+          return `rgba(${r}, ${g}, ${b}, ${a})`;
+        };
+        const mixHex = (h1, h2, t) => {
+          const [r1, g1, b1] = parseHex(h1);
+          const [r2, g2, b2] = parseHex(h2);
+          return `rgb(${Math.round(r1 + (r2 - r1) * t)}, ${Math.round(g1 + (g2 - g1) * t)}, ${Math.round(b1 + (b2 - b1) * t)})`;
+        };
+
+        const rawPal = TEAM_CANVAS_PALETTES[teamId] || (() => {
+          const c = (teamObj && /^#[0-9a-f]{6}$/i.test(teamObj.color || "")) ? teamObj.color : "#00D2BE";
+          return {
+            grid: c,
+            wire: "#38bdf8",
+            sunTop: "#fef9c3",
+            sunMid: c,
+            sunBot: mixHex(c, "#090d1a", 0.45),
+            glow: c,
+            horizonBg: "#070914"
+          };
+        })();
+        const pal = vsc ? {
+          grid: "#f59e0b",
+          wire: "#fde047",
+          sunTop: "#fef9c3",
+          sunMid: "#fbbf24",
+          sunBot: "#b45309",
+          glow: "#f59e0b",
+          horizonBg: "#1a0e04"
+        } : rawPal;
+
         const isPortrait = h > w;
         const vx = w * 0.5;
-        const vy = Math.round(h * (isPortrait ? 0.66 : 0.455));
+        const vy = Math.round(h * (isPortrait ? 0.44 : 0.39));
 
-        // 1. Deep retrofuturistic twilight sky
-        const skyGrad = ctx.createLinearGradient(0, 0, 0, vy + 2);
-        skyGrad.addColorStop(0, "#090418");
-        skyGrad.addColorStop(0.55, "#190b33");
-        skyGrad.addColorStop(0.85, vsc ? "#42270f" : "#3b1457");
-        skyGrad.addColorStop(1, vsc ? "#783f12" : "#7c1f6e");
+        // 1. Deep starry night space sky fading to subtle horizon glow
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, vy + 4);
+        skyGrad.addColorStop(0, "#020208");
+        skyGrad.addColorStop(0.58, "#05040f");
+        skyGrad.addColorStop(0.86, rgba(pal.glow, 0.24));
+        skyGrad.addColorStop(1, rgba(pal.glow, 0.52));
+        ctx.fillStyle = "#020208";
+        ctx.fillRect(0, 0, w, h);
         ctx.fillStyle = skyGrad;
-        ctx.fillRect(0, 0, w, vy + 2);
+        ctx.fillRect(0, 0, w, vy + 4);
 
-        // Subtle deterministic stars
-        for (let i = 0; i < 42; i++) {
-          const sx = ((i * 197.3) % 1000) / 1000 * w;
-          const sy = ((i * 73.1) % 1000) / 1000 * (vy * 0.72);
-          const sr = (i % 4 === 0) ? 1.5 : 0.9;
-          const tw = 0.35 + 0.45 * Math.abs(Math.sin(dist * 0.6 + i * 1.7));
-          ctx.fillStyle = `rgba(248, 250, 252, ${tw.toFixed(3)})`;
+        // Multi-scale crisp twinkling stars
+        for (let i = 0; i < 95; i++) {
+          const sx = (((i * 233.7 + 19.1) % 1000) / 1000) * w;
+          const sy = (((i * 97.3 + 41.7) % 1000) / 1000) * (vy * 0.92);
+          const sr = (i % 13 === 0) ? 1.85 : (i % 4 === 0 ? 1.25 : 0.75);
+          const tw = 0.35 + ((i * 37) % 60) / 100;
+          ctx.fillStyle = `rgba(255, 255, 255, ${tw.toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(sx, sy, sr, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        // 2. Soft horizon aura behind the sun
-        const sunR = isPortrait ? Math.min(w * 0.42, h * 0.19) : Math.min(w, h) * 0.27;
-        const sunCy = vy - sunR * 0.14;
-        const aura = ctx.createRadialGradient(vx, sunCy, sunR * 0.2, vx, sunCy, sunR * 2.5);
-        aura.addColorStop(0, vsc ? "rgba(251, 191, 36, 0.38)" : "rgba(232, 72, 212, 0.42)");
-        aura.addColorStop(0.45, vsc ? "rgba(217, 119, 6, 0.16)" : "rgba(124, 58, 237, 0.18)");
+        // Gentle shooting stars / meteors streaking smoothly across upper sky
+        const meteors = [
+          { period: 7.5, offset: 0.6, sx: 0.08, sy: 0.06, dx: 0.14, dy: 0.18 },
+          { period: 9.8, offset: 3.4, sx: 0.91, sy: 0.08, dx: -0.15, dy: 0.19 },
+          { period: 12.5, offset: 7.2, sx: 0.25, sy: 0.03, dx: 0.12, dy: 0.15 }
+        ];
+        meteors.forEach(m => {
+          const phase = ((nowSec + m.offset) % m.period) / m.period;
+          if (phase > 0.22) return;
+          const p = phase / 0.22;
+          const hx = (m.sx + m.dx * p) * w;
+          const hy = (m.sy + m.dy * p) * vy;
+          const tailLen = 0.085;
+          const tx = hx - m.dx * tailLen * w;
+          const ty = hy - m.dy * tailLen * vy;
+          const alpha = Math.sin(p * Math.PI) * 0.78;
+          const mg = ctx.createLinearGradient(hx, hy, tx, ty);
+          mg.addColorStop(0, `rgba(255,255,255,${alpha.toFixed(3)})`);
+          mg.addColorStop(0.35, rgba(pal.wire, alpha * 0.45));
+          mg.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.strokeStyle = mg;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(hx, hy);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          ctx.fillStyle = `rgba(255,255,255,${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(hx, hy, 1.6, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+                // 2. Massive soft bloom aura behind the retro sun
+        const sunR = isPortrait ? Math.min(w * 0.25, h * 0.135) : Math.min(w, h) * 0.21;
+        const sunCy = vy - sunR * 0.26;
+        const aura = ctx.createRadialGradient(vx, sunCy, sunR * 0.45, vx, sunCy, sunR * 2.35);
+        aura.addColorStop(0, rgba(pal.glow, 0.55));
+        aura.addColorStop(0.45, rgba(pal.grid, 0.22));
         aura.addColorStop(1, "rgba(0, 0, 0, 0)");
         ctx.fillStyle = aura;
-        ctx.fillRect(0, 0, w, vy + 10);
+        ctx.fillRect(0, 0, w, vy + sunR * 0.4);
 
-        // 3. Banded retro sun
+        // 3. Banded retro sun with crisp scanline cutouts
+        ctx.save();
+        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        ctx.arc(vx, sunCy, sunR, 0, Math.PI * 2);
+        ctx.fillStyle = pal.sunMid;
+        ctx.fill();
+        ctx.restore();
+
         ctx.save();
         ctx.beginPath();
         ctx.arc(vx, sunCy, sunR, 0, Math.PI * 2);
         ctx.clip();
         const sunGrad = ctx.createLinearGradient(0, sunCy - sunR, 0, sunCy + sunR);
-        if (vsc) {
-          sunGrad.addColorStop(0, "#fef08a");
-          sunGrad.addColorStop(0.55, "#f59e0b");
-          sunGrad.addColorStop(1, "#b45309");
-        } else {
-          sunGrad.addColorStop(0, "#fde047");
-          sunGrad.addColorStop(0.38, "#fb7185");
-          sunGrad.addColorStop(0.75, "#e879f9");
-          sunGrad.addColorStop(1, "#9333ea");
-        }
+        sunGrad.addColorStop(0, pal.sunTop);
+        sunGrad.addColorStop(0.32, "#fde047");
+        sunGrad.addColorStop(0.62, pal.sunMid);
+        sunGrad.addColorStop(1, pal.sunBot);
         ctx.fillStyle = sunGrad;
         ctx.fillRect(vx - sunR, sunCy - sunR, sunR * 2, sunR * 2);
 
-        // Clean horizontal scanline cutouts across the lower half of the sun
-        const skySliceColor = vsc ? "#4a2511" : "#3a1252";
-        const bands = 6;
-        for (let b = 0; b < bands; b++) {
-          const frac = 0.08 + b * 0.135;
-          const by = sunCy + sunR * frac;
-          const bh = Math.max(2, (b + 1) * (sunR * 0.017));
-          ctx.fillStyle = skySliceColor;
-          ctx.fillRect(vx - sunR, by, sunR * 2, bh);
-        }
-        ctx.restore();
-
-        // 4. Minimalist distant mountain silhouette + clean skyline blocks
-        ctx.fillStyle = "#100722";
-        ctx.beginPath();
-        ctx.moveTo(0, vy);
-        const peaks = [
-          [0.0, 0.72], [0.10, 0.56], [0.19, 0.68], [0.28, 0.50], [0.36, 0.74],
-          [0.44, 0.88], [0.56, 0.88], [0.64, 0.72], [0.73, 0.48], [0.82, 0.66],
-          [0.91, 0.54], [1.0, 0.70]
+        // Progressively thicker horizontal scanlines across lower half
+        const slices = [
+          { f: 0.04, h: 0.016 },
+          { f: 0.17, h: 0.024 },
+          { f: 0.31, h: 0.034 },
+          { f: 0.46, h: 0.044 },
+          { f: 0.62, h: 0.055 },
+          { f: 0.78, h: 0.068 }
         ];
-        peaks.forEach(([px, py]) => ctx.lineTo(w * px, vy - (1 - py) * h * 0.24));
-        ctx.lineTo(w, vy);
-        ctx.closePath();
-        ctx.fill();
-
-        // Minimal centered city skyline silhouette right in front of the sun
-        const skyW = sunR * 1.45;
-        const buildings = [
-          [-0.46, 0.08, 0.22], [-0.36, 0.10, 0.42], [-0.24, 0.08, 0.30],
-          [-0.14, 0.09, 0.54], [-0.03, 0.07, 0.28], [0.06, 0.10, 0.48],
-          [0.18, 0.08, 0.34], [0.28, 0.09, 0.25], [0.39, 0.08, 0.18]
-        ];
-        ctx.fillStyle = "#0b0519";
-        buildings.forEach(([bx, bw, bh]) => {
-          const rx = vx + bx * skyW;
-          const rw = bw * skyW;
-          const rh = bh * sunR;
-          ctx.fillRect(rx, vy - rh, rw, rh + 2);
+        ctx.fillStyle = pal.horizonBg;
+        slices.forEach(sl => {
+          ctx.fillRect(vx - sunR, sunCy + sunR * sl.f, sunR * 2, sunR * sl.h);
         });
-
-        // 5. Dark reflective synthwave floor
-        const floorGrad = ctx.createLinearGradient(0, vy, 0, h);
-        floorGrad.addColorStop(0, vsc ? "#2a160a" : "#1c0836");
-        floorGrad.addColorStop(0.45, "#0d0620");
-        floorGrad.addColorStop(1, "#060412");
-        ctx.fillStyle = floorGrad;
-        ctx.fillRect(0, vy, w, h - vy);
-
-        // Soft reflected sun glow on the horizon road
-        const refGrad = ctx.createRadialGradient(vx, vy + 2, 6, vx, vy + (h - vy) * 0.42, w * 0.26);
-        refGrad.addColorStop(0, vsc ? "rgba(251, 191, 36, 0.32)" : "rgba(232, 121, 249, 0.34)");
-        refGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
-        ctx.fillStyle = refGrad;
-        ctx.fillRect(0, vy, w, h - vy);
-
-        // 6. Scrolling perspective neon grid (left & right of the highway)
-        const gridColor = vsc ? "rgba(245, 158, 11, 0.34)" : "rgba(232, 121, 249, 0.42)";
-        const railColor = vsc ? "#fbbf24" : "#22d3ee";
-        const horizonH = h - vy;
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, vy, w, horizonH);
-        ctx.clip();
-
-        // Horizontal scrolling perspective lines
-        const hLines = 14;
-        const scroll = dist % 1;
-        ctx.strokeStyle = gridColor;
-        for (let i = 0; i < hLines; i++) {
-          const t = (i + scroll) / hLines;
-          const y = vy + Math.pow(t, 2.35) * horizonH;
-          ctx.lineWidth = 0.8 + t * 1.4;
-          ctx.globalAlpha = 0.25 + t * 0.7;
-          ctx.beginPath();
-          ctx.moveTo(0, y);
-          ctx.lineTo(w, y);
-          ctx.stroke();
-        }
-
-        // Radial perspective grid lines
-        ctx.lineWidth = 1.1;
-        ctx.globalAlpha = 0.55;
-        const rays = 14;
-        for (let i = -rays; i <= rays; i++) {
-          const bx = vx + i * (w * 0.085);
-          ctx.beginPath();
-          ctx.moveTo(vx, vy);
-          ctx.lineTo(bx, h);
-          ctx.stroke();
-        }
         ctx.restore();
 
-        // 7. Sleek dark central highway with glowing cyan rails
-        const roadHalfBottom = isPortrait ? w * 0.88 : w * 0.44;
-        const roadHalfTop = isPortrait ? w * 0.018 : w * 0.008;
-        const roadGrad = ctx.createLinearGradient(0, vy, 0, h);
-        roadGrad.addColorStop(0, vsc ? "rgba(46, 24, 10, 0.88)" : "rgba(38, 14, 62, 0.86)");
-        roadGrad.addColorStop(0.55, "rgba(10, 7, 24, 0.96)");
-        roadGrad.addColorStop(1, "rgba(6, 6, 18, 0.98)");
-        ctx.fillStyle = roadGrad;
-        ctx.beginPath();
-        ctx.moveTo(vx - roadHalfTop, vy);
-        ctx.lineTo(vx + roadHalfTop, vy);
-        ctx.lineTo(vx + roadHalfBottom, h);
-        ctx.lineTo(vx - roadHalfBottom, h);
-        ctx.closePath();
-        ctx.fill();
+        // Dark floor base under horizon
+        const floorBg = ctx.createLinearGradient(0, vy, 0, h);
+        floorBg.addColorStop(0, pal.horizonBg);
+        floorBg.addColorStop(0.42, "#05020d");
+        floorBg.addColorStop(1, "#020107");
+        ctx.fillStyle = floorBg;
+        ctx.fillRect(0, vy, w, h - vy);
 
-        // Horizon glow line
-        ctx.save();
-        ctx.strokeStyle = vsc ? "#fbbf24" : "#f472b6";
-        ctx.shadowColor = vsc ? "#fbbf24" : "#e879f9";
-        ctx.shadowBlur = 12;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(0, vy);
-        ctx.lineTo(w, vy);
-        ctx.stroke();
+        // Soft glowing road vanishing pool right at center horizon
+        const vanishGlow = ctx.createRadialGradient(vx, vy + 2, 2, vx, vy + 10, w * 0.22);
+        vanishGlow.addColorStop(0, rgba(pal.grid, 0.55));
+        vanishGlow.addColorStop(0.45, rgba(pal.glow, 0.18));
+        vanishGlow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = vanishGlow;
+        ctx.fillRect(0, vy - 18, w, h - vy + 18);
 
-        // Glowing dual edge rails
-        ctx.strokeStyle = railColor;
-        ctx.shadowColor = railColor;
-        ctx.shadowBlur = 14;
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(vx - roadHalfTop, vy);
-        ctx.lineTo(vx - roadHalfBottom, h);
-        ctx.moveTo(vx + roadHalfTop, vy);
-        ctx.lineTo(vx + roadHalfBottom, h);
-        ctx.stroke();
-        ctx.restore();
+        // 4. TRUE 3D PROCEDURAL WIREFRAME CANYON TERRAIN
+        // Real perspective projection: sx = vx + (x * fov) / z, sy = vy + (camY - y) * fov / z
+        const cols = 18;               // grid columns across X (-9..+9)
+        const halfCols = cols / 2;
+        const rows = 28;               // depth slices into Z
+        const cellW = 2.8;
+        const cellZ = 4.2;
+        const camY = 3.65;
+        const fov = isPortrait ? Math.min(w, h) * 0.88 : Math.min(w, h) * 1.18;
+        const zScroll = dist % 1;
+        const zBaseIndex = Math.floor(dist);
+        const maxZ = (rows - 1) * cellZ;
 
-        // Subtle scrolling center dashes
-        const dashes = 8;
-        for (let i = 0; i < dashes; i++) {
-          const t0 = (i + scroll) / dashes;
-          const t1 = t0 + 0.055;
-          if (t0 < 0.02 || t0 > 1) continue;
-          const y0 = vy + Math.pow(t0, 2.2) * horizonH;
-          const y1 = vy + Math.pow(Math.min(1, t1), 2.2) * horizonH;
-          ctx.strokeStyle = `rgba(255, 255, 255, ${(0.12 + t0 * 0.35).toFixed(3)})`;
-          ctx.lineWidth = 1.2 + t0 * 2.2;
-          ctx.beginPath();
-          ctx.moveTo(vx, y0);
-          ctx.lineTo(vx, y1);
-          ctx.stroke();
+        // Deterministic terrain height function customized per constructor
+        const hash2 = (ix, iz) => {
+          const s = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123;
+          return s - Math.floor(s);
+        };
+        const terrainHeight = (ix, iz) => {
+          const ax = Math.abs(ix);
+          // Flat central highway corridor
+          if (ax <= 2) return 0;
+          const distOut = ax - 2; // 1..7
+          const n1 = hash2(ix, iz);
+          const n2 = hash2(ix + 11, iz - 7);
+          const wave = 0.5 + 0.5 * Math.sin(iz * 0.28 + ix * 0.55);
+
+          if (teamId === "ferrari") {
+            // Sweeping Tuscan hills with occasional tall dramatic ridges
+            const ramp = Math.pow(distOut / 6.5, 1.25);
+            return ramp * (1.8 + 4.2 * (0.55 * wave + 0.45 * n1));
+          }
+          if (teamId === "redbull") {
+            // Tall jagged extreme Alpine canyon walls rising sharply
+            const ramp = Math.pow(distOut / 5.5, 1.15);
+            const spike = n1 > 0.72 ? 2.4 : 0;
+            return ramp * (2.6 + 5.0 * n1 + spike) * (0.75 + 0.25 * wave);
+          }
+          if (teamId === "mclaren") {
+            // Sleek angular geometric dunes
+            const ramp = Math.pow(distOut / 6.0, 1.3);
+            return ramp * (1.6 + 4.4 * Math.abs(Math.sin(iz * 0.38 + n2 * 2.2)));
+          }
+          // Mercedes (default): dramatic sharp wireframe synthwave peaks
+          const ramp = Math.pow(distOut / 5.8, 1.22);
+          const peak = n1 > 0.65 ? 1.85 : 0;
+          return ramp * (2.1 + 4.5 * n1 + peak) * (0.7 + 0.3 * wave);
+        };
+
+        const project = (x, y, z) => {
+          const safeZ = Math.max(0.25, z);
+          return {
+            x: vx + (x * fov) / safeZ,
+            y: vy + ((camY - y) * fov) / safeZ,
+            z: safeZ
+          };
+        };
+
+        // Precompute grid vertices back-to-front
+        const verts = [];
+        for (let r = 0; r <= rows; r++) {
+          const z = (r - zScroll) * cellZ + 2.85;
+          const iz = zBaseIndex + r;
+          const rowArr = [];
+          for (let c = 0; c <= cols; c++) {
+            const ix = c - halfCols;
+            const x = ix * cellW;
+            const y = terrainHeight(ix, iz);
+            rowArr.push({ ix, x, y, z, p: project(x, y, z) });
+          }
+          verts.push(rowArr);
         }
 
-        // 8. Soft vignette so HUD gauges stay crystal clear
-        const vig = ctx.createRadialGradient(vx, h * 0.5, Math.min(w, h) * 0.25, vx, h * 0.5, Math.max(w, h) * 0.72);
+        // Draw quads from BACK (far z) to FRONT (near z) for proper solid occlusion
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        for (let r = rows - 1; r >= 0; r--) {
+          const zNear = (r - zScroll) * cellZ + 2.85;
+          const zFar = (r + 1 - zScroll) * cellZ + 2.85;
+          const fog = Math.max(0, Math.min(1, 1 - (zFar / (maxZ + 2.85)) * 0.90));
+          const nearFade = Math.max(0, Math.min(1, (zNear - 1.55) / 1.4));
+          const fadeAlpha = Math.pow(fog, 0.72) * nearFade;
+          if (fadeAlpha <= 0.03) continue;
+
+          const rowNear = verts[r];
+          const rowFar = verts[r + 1];
+
+          for (let c = 0; c < cols; c++) {
+            const v0 = rowNear[c];
+            const v1 = rowNear[c + 1];
+            const v2 = rowFar[c + 1];
+            const v3 = rowFar[c];
+
+            const isRoad = v0.ix >= -2 && v1.ix <= 2 && v0.y === 0 && v1.y === 0 && v2.y === 0 && v3.y === 0;
+            const maxY = Math.max(v0.y, v1.y, v2.y, v3.y);
+
+            // Solid dark mountain occlusion face (hides sun & peaks behind it!)
+            if (!isRoad && maxY > 0.01) {
+              ctx.beginPath();
+              ctx.moveTo(v0.p.x, v0.p.y);
+              ctx.lineTo(v1.p.x, v1.p.y);
+              ctx.lineTo(v2.p.x, v2.p.y);
+              ctx.lineTo(v3.p.x, v3.p.y);
+              ctx.closePath();
+              ctx.fillStyle = `rgba(3, 4, 12, ${(0.96 * fadeAlpha + 0.04).toFixed(3)})`;
+              ctx.fill();
+            }
+
+            // Glowing neon wireframe edges
+            ctx.beginPath();
+            ctx.moveTo(v0.p.x, v0.p.y);
+            ctx.lineTo(v1.p.x, v1.p.y);
+            ctx.lineTo(v2.p.x, v2.p.y);
+            ctx.moveTo(v0.p.x, v0.p.y);
+            ctx.lineTo(v3.p.x, v3.p.y);
+            if (!isRoad && maxY > 0.45) {
+              // Diagonal triangulation line gives crisp faceted 3D low-poly look
+              ctx.moveTo(v0.p.x, v0.p.y);
+              ctx.lineTo(v2.p.x, v2.p.y);
+            }
+
+            const strokeHex = isRoad ? pal.grid : pal.wire;
+            const lineW = isRoad ? (0.85 + fog * 1.4) : (0.6 + fog * 0.95);
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = rgba(strokeHex, isRoad ? (0.30 + fadeAlpha * 0.68) : (0.20 + fadeAlpha * 0.68));
+            ctx.lineWidth = lineW;
+            ctx.stroke();
+          }
+        }
+        ctx.shadowBlur = 0;
+
+        // 5. Crisp soft vignette so HUD gauges stay ultra-readable
+        const vig = ctx.createRadialGradient(vx, h * 0.52, Math.min(w, h) * 0.28, vx, h * 0.52, Math.max(w, h) * 0.76);
         vig.addColorStop(0, "rgba(0, 0, 0, 0)");
-        vig.addColorStop(1, "rgba(5, 3, 14, 0.42)");
+        vig.addColorStop(1, "rgba(2, 2, 10, 0.48)");
         ctx.fillStyle = vig;
         ctx.fillRect(0, 0, w, h);
 
@@ -766,14 +914,15 @@
         const miniLabel = document.getElementById("cockpitMiniCircuitLabel");
         if (miniLabel) miniLabel.textContent = (circuit.circuitName || circuit.name || "TIME CIRCUIT").toUpperCase();
 
+        const miniSvg = document.getElementById("cockpitMiniCircuitSvg");
         const basePath = document.getElementById("cockpitMiniBasePath");
-        const arc1 = document.getElementById("cockpitMiniArc1");
-        const arc2 = document.getElementById("cockpitMiniArc2");
-        const arc3 = document.getElementById("cockpitMiniArc3");
+        const neutralTrack = document.getElementById("cockpitMiniNeutralTrack");
+        const paintedWrap = document.getElementById("cockpitMiniPaintedArcs");
         const sfLine = document.getElementById("cockpitMiniSfLine");
         const nodesWrap = document.getElementById("cockpitMiniNodes");
         if (basePath && nodesWrap) {
           basePath.setAttribute("d", circuit.path);
+          if (neutralTrack) neutralTrack.setAttribute("d", circuit.path);
           if (sfLine && circuit.sf) {
             sfLine.setAttribute("x1", circuit.sf.x1);
             sfLine.setAttribute("y1", circuit.sf.y1);
@@ -781,32 +930,77 @@
             sfLine.setAttribute("y2", circuit.sf.y2);
           }
           const totalLen = basePath.getTotalLength();
-          const seg1 = (totalLen * 7) / 24;
-          const seg2 = (totalLen * 7) / 24;
-          const seg3 = (totalLen * 10) / 24;
-          if (arc1) { arc1.setAttribute("d", circuit.path); arc1.setAttribute("stroke-dasharray", `${seg1} ${totalLen}`); arc1.setAttribute("stroke-dashoffset", "0"); }
-          if (arc2) { arc2.setAttribute("d", circuit.path); arc2.setAttribute("stroke-dasharray", `${seg2} ${totalLen}`); arc2.setAttribute("stroke-dashoffset", `${-seg1}`); }
-          if (arc3) { arc3.setAttribute("d", circuit.path); arc3.setAttribute("stroke-dasharray", `${seg3} ${totalLen}`); arc3.setAttribute("stroke-dashoffset", `${-(seg1 + seg2)}`); }
-
           const activeTask = getActiveTask();
-          let dotsHtml = "";
-          for (let lapIdx = 0; lapIdx < 24; lapIdx++) {
-            const h = getHourFromLapIndex(lapIdx);
-            const pt = basePath.getPointAtLength((totalLen * lapIdx) / 24);
-            const c = getMinisectorColor(h);
-            const entries = getMinisectorEntries(h);
-            const isActiveHour = activeTask && entries.some(e => e.taskId === activeTask.id);
-            const r = isActiveHour ? 9.5 : (entries.length > 0 ? 7.2 : 5.2);
-            dotsHtml += `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${r}" fill="${c.fill}" stroke="${isActiveHour ? "#ffffff" : c.stroke}" stroke-width="${isActiveHour ? 2.5 : 1.2}" />`;
-          }
-          nodesWrap.innerHTML = dotsHtml;
+          const activeModeKey = activeTask ? normalizeDriveMode(activeTask.driveMode || activeTask.category, activeTask.tab) : "CRUISE";
+          const activeModeColor = (DRIVE_MODE_SPECS[activeModeKey] && DRIVE_MODE_SPECS[activeModeKey].accent) || "#00D2BE";
 
-          const carWrap = document.getElementById("cockpitMiniCarMarker");
-          const timeBadge = document.getElementById("cockpitMiniLiveTime");
           const now = new Date();
           const hoursFloat = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
           const lapProgress = (((hoursFloat - 5) + 24) % 24) / 24;
-          const carPt = basePath.getPointAtLength(totalLen * lapProgress);
+          const todayKey = state.activeDateKey || getLocalDateKey();
+
+          // Persist real-time recorded track color segments per day
+          if (!state.trackTelemetryByDate || typeof state.trackTelemetryByDate !== "object") {
+            state.trackTelemetryByDate = {};
+          }
+          if (!Array.isArray(state.trackTelemetryByDate[todayKey])) {
+            state.trackTelemetryByDate[todayKey] = [];
+          }
+          const segs = state.trackTelemetryByDate[todayKey];
+          if (state.timerRunning && activeTask) {
+            const last = segs[segs.length - 1];
+            // Extend existing continuous segment for the same task, or start a new one
+            if (last && last.taskId === activeTask.id && last.color === activeModeColor && lapProgress >= last.endFrac && (lapProgress - last.endFrac) < 0.06) {
+              last.endFrac = lapProgress;
+            } else {
+              // Ensure tiny visible lead trail immediately upon starting recording
+              const seedStart = Math.max(0, lapProgress - 0.0007);
+              segs.push({ taskId: activeTask.id, color: activeModeColor, startFrac: seedStart, endFrac: lapProgress });
+            }
+          }
+
+          // Render painted real-time telemetry segments over neutral track
+          if (paintedWrap) {
+            let paintedHtml = "";
+            segs.forEach(sg => {
+              const sF = Math.max(0, Math.min(1, Number(sg.startFrac) || 0));
+              const eF = Math.max(sF, Math.min(1, Number(sg.endFrac) || sF));
+              const endLen = eF * totalLen;
+              const rawLen = Math.max(0, endLen - sF * totalLen);
+              const segLen = Math.max(0.5, rawLen);
+              const startLen = Math.max(0, endLen - segLen);
+              const offset = startLen;
+              paintedHtml += `<path d="${circuit.path}" fill="none" stroke="${sg.color || "#00D2BE"}" stroke-width="6" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="${segLen.toFixed(2)} ${totalLen.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" opacity="0.96" />`;
+            });
+            paintedWrap.innerHTML = paintedHtml;
+          }
+
+          const carWrap = document.getElementById("cockpitMiniCarMarker");
+          const timeBadge = document.getElementById("cockpitMiniLiveTime");
+          const carLen = totalLen * lapProgress;
+          const carPt = basePath.getPointAtLength(carLen);
+          const ptAhead = basePath.getPointAtLength((carLen + 2.5) % totalLen);
+          const ptBehind = basePath.getPointAtLength((carLen - 2.5 + totalLen) % totalLen);
+          const headingDeg = (Math.atan2(ptAhead.y - ptBehind.y, ptAhead.x - ptBehind.x) * 180) / Math.PI;
+          const markerColor = (state.timerRunning && activeTask) ? activeModeColor : "var(--team-color)";
+          const curZoomRatio = window._miniCircuitCurVb ? Math.max(0.15, Math.min(1, window._miniCircuitCurVb[2] / 498)) : 1;
+
+          // Keep unrecorded minisector dots subtle/neutral; skip dot directly under live car marker to avoid double circles
+          let dotsHtml = "";
+          const skipDist = 5 + 7 * curZoomRatio;
+          for (let lapIdx = 0; lapIdx < 24; lapIdx++) {
+            const dotFrac = lapIdx / 24;
+            const pt = basePath.getPointAtLength(totalLen * dotFrac);
+            if (carPt && Math.hypot(pt.x - carPt.x, pt.y - carPt.y) < skipDist) continue;
+            const matchSeg = segs.find(sg => dotFrac >= (sg.startFrac - 0.005) && dotFrac <= (sg.endFrac + 0.005));
+            const dotFill = matchSeg ? matchSeg.color : "rgba(15, 23, 42, 0.85)";
+            const dotStroke = matchSeg ? "#ffffff" : "rgba(148, 163, 184, 0.45)";
+            const r = matchSeg ? (1.8 + 2.0 * curZoomRatio) : (1.3 + 1.5 * curZoomRatio);
+            const sw = (matchSeg ? 0.5 + 0.7 * curZoomRatio : 0.4 + 0.5 * curZoomRatio).toFixed(2);
+            dotsHtml += `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${r.toFixed(2)}" fill="${dotFill}" stroke="${dotStroke}" stroke-width="${sw}" />`;
+          }
+          nodesWrap.innerHTML = dotsHtml;
+
           if (timeBadge) {
             const days = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
             const dayStr = days[now.getDay()];
@@ -816,11 +1010,38 @@
             timeBadge.textContent = `${dayStr} · ${h12}:${mm} ${ampm}`;
           }
           if (carWrap && carPt) {
+            const scale = (0.34 + 0.82 * curZoomRatio).toFixed(2);
             carWrap.innerHTML = `
-              <circle cx="${carPt.x.toFixed(1)}" cy="${carPt.y.toFixed(1)}" r="15" fill="var(--team-color)" opacity="0.24" />
-              <circle cx="${carPt.x.toFixed(1)}" cy="${carPt.y.toFixed(1)}" r="10.5" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.92" />
-              <circle cx="${carPt.x.toFixed(1)}" cy="${carPt.y.toFixed(1)}" r="5.5" fill="var(--team-color)" stroke="#ffffff" stroke-width="1.6" />
+              <g transform="translate(${carPt.x.toFixed(1)} ${carPt.y.toFixed(1)}) rotate(${headingDeg.toFixed(1)}) scale(${scale})">
+                <circle cx="0" cy="0" r="10.5" fill="${markerColor}" opacity="0.22" />
+                <path d="M 7.5 0 L -5.5 -5.2 L -2.6 0 L -5.5 5.2 Z" fill="${markerColor}" stroke="#ffffff" stroke-width="1.35" stroke-linejoin="round" />
+              </g>
             `;
+          }
+
+          // Smooth auto-zoom onto live car position while recording is active (~6.5x zoom so 1m trail is clearly visible)
+          if (miniSvg && carPt) {
+            const targetVb = state.timerRunning
+              ? [carPt.x - 38, carPt.y - 21, 76, 42]
+              : [76, 8, 498, 272];
+            if (!window._miniCircuitCurVb) window._miniCircuitCurVb = [76, 8, 498, 272];
+            const cur = window._miniCircuitCurVb;
+            for (let i = 0; i < 4; i++) {
+              cur[i] += (targetVb[i] - cur[i]) * 0.22;
+            }
+            miniSvg.setAttribute("viewBox", cur.map(v => v.toFixed(1)).join(" "));
+
+            // Scale stroke widths proportionally to zoom so track & arrow stay crisp
+            const zoomRatio = Math.max(0.15, Math.min(1, cur[2] / 498));
+            const sBase = 4.2 + 9.8 * zoomRatio;
+            const sNeutral = 1.4 + 2.6 * zoomRatio;
+            const sPainted = 2.6 + 3.4 * zoomRatio;
+            basePath.setAttribute("stroke-width", sBase.toFixed(2));
+            if (neutralTrack) neutralTrack.setAttribute("stroke-width", sNeutral.toFixed(2));
+            if (paintedWrap) {
+              paintedWrap.querySelectorAll("path").forEach(el => el.setAttribute("stroke-width", sPainted.toFixed(2)));
+            }
+            if (sfLine) sfLine.setAttribute("stroke-width", (0.9 + 1.3 * zoomRatio).toFixed(2));
           }
         }
       }
@@ -959,16 +1180,27 @@
           `;
         }
 
-        const total = Math.max(1, state.timerInitialSec);
-        const elapsed = Math.max(0, total - state.timerRemainingSec);
-        const pct = Math.min(1, Math.max(0, elapsed / total));
+        const hasDuration = Boolean(task && !task.flexible && Number(task.minutes) > 0 && Number(state.timerInitialSec) > 0);
+        const total = hasDuration ? Math.max(1, state.timerInitialSec) : 0;
+        const elapsed = hasDuration
+          ? Math.max(0, total - state.timerRemainingSec)
+          : Math.max(0, state.timerRemainingSec);
+        const pct = hasDuration ? Math.min(1, Math.max(0, elapsed / total)) : null;
 
-        document.getElementById("cockpitArcProgress").style.strokeDashoffset = String(456 * (1 - pct));
+        const dialErsPct = Math.max(0, Math.min(100, Number(state.ers) || 0));
+        const dialErsColor = dialErsPct >= 75 ? "#10b981" : dialErsPct >= 35 ? "#38bdf8" : dialErsPct >= 15 ? "#f59e0b" : "#ef4444";
+        const arcProgEl = document.getElementById("cockpitArcProgress");
+        if (arcProgEl) {
+          arcProgEl.setAttribute("stroke", dialErsColor);
+          arcProgEl.style.strokeDashoffset = String(456 * (1 - dialErsPct / 100));
+        }
         const curCentis = (state.timerRunning && !state.vscActive)
           ? Math.max(0, Math.min(99, Math.floor(((performance.now() - lastCockpitSecTickMs) % 1000) / 10)))
           : 0;
         document.getElementById("cockpitChronoDisplay").textContent = formatCockpitChrono(elapsed, curCentis);
-        document.getElementById("cockpitDeltaDisplay").textContent = `${modeSpec.label} · ${Math.round(pct * 100)}%`;
+        document.getElementById("cockpitDeltaDisplay").textContent = task
+          ? (hasDuration ? `${modeSpec.label} · ${Math.round(pct * 100)}%` : modeSpec.label)
+          : "SELECT A TASK";
 
         const hDrvPath = document.getElementById("haloDriverTextPath");
         if (hDrvPath) hDrvPath.textContent = (driver.lastName || driver.name || "").toUpperCase();
@@ -979,7 +1211,7 @@
         const hEngPath = document.getElementById("haloEngineerTextPath");
         if (hEngPath) hEngPath.textContent = "15";
         const hRpmArc = document.getElementById("haloRightRpmArc");
-        if (hRpmArc) hRpmArc.style.strokeDashoffset = String(220 * (1 - (state.timerRunning ? Math.max(0.25, pct) : 0.14)));
+        if (hRpmArc) hRpmArc.style.strokeDashoffset = hasDuration ? String(220 * (1 - (state.timerRunning ? Math.max(0.25, pct) : 0.14))) : "220";
         const hErsBadge = document.getElementById("haloCenterErsBadge");
         if (hErsBadge) hErsBadge.textContent = `⚡ ${formatErsPercent(state.ers)}%`;
         const hDriverCode = document.getElementById("haloDriverCode");
@@ -1070,7 +1302,7 @@
         };
 
         const concentricBarsHtml = (side, litCount, fillOn, strokeOn) => {
-          const rIn = 129.5, rOut = 152.5;
+          const rIn = 142.5, rOut = 165.5;
           return Array.from({ length: 10 }, (_, idx) => {
             const yTop = 192.5 - idx * 10.1;
             const yBot = yTop + 7.2;
@@ -1088,13 +1320,15 @@
         const hLeftPod = document.getElementById("haloLeftPodGroup");
         if (hLeftPod) {
           const letters = "RECHARGE".split("");
-          const labelStrip = `<path d="${haloClippedStripPath("left", 100, 118, 4)}" fill="url(#haloPodLabelGrad)" stroke="#38bdf8" stroke-width="1.2" stroke-linejoin="round" />`;
-          const outerPod = `<path d="${haloClippedStripPath("left", 126, 156, 4.5)}" fill="rgba(10,16,28,0.86)" stroke="rgba(255,255,255,0.24)" stroke-width="1.15" stroke-linejoin="round" />`;
+          const labelStrip = `<path d="${haloClippedStripPath("left", 103, 129, 4.5)}" fill="url(#haloPodLabelGrad)" stroke="#38bdf8" stroke-width="1.2" stroke-linejoin="round" />`;
+          const outerPod = `<path d="${haloClippedStripPath("left", 139, 169, 4.5)}" fill="rgba(10,16,28,0.86)" stroke="rgba(255,255,255,0.24)" stroke-width="1.15" stroke-linejoin="round" />`;
           const textEls = letters.map((ch, idx) => {
-            const deg = 204 - idx * 6.85;
-            const rad = (deg * Math.PI) / 180;
-            const tx = cx + 109 * Math.cos(rad), ty = cy + 109 * Math.sin(rad);
-            return `<text x="${tx.toFixed(1)}" y="${(ty + 2.8).toFixed(1)}" text-anchor="middle" fill="#e0f2fe" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="7.2">${ch}</text>`;
+            const ty = 101 + idx * (96 / (letters.length - 1));
+            const dy = ty - cy;
+            const dx = Math.sqrt(Math.max(1, 116 * 116 - dy * dy));
+            const tx = cx - dx;
+            const skew = (Math.atan2(dy, dx) * 180) / Math.PI;
+            return `<text x="0" y="0" transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)}) skewX(${skew.toFixed(1)})" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" fill-opacity="0.72" font-family="'IBM Plex Mono', monospace" font-weight="900" font-size="13">${ch}</text>`;
           }).join("");
           hLeftPod.innerHTML = outerPod + labelStrip + textEls;
         }
@@ -1102,13 +1336,15 @@
         const hRightPod = document.getElementById("haloRightPodGroup");
         if (hRightPod) {
           const letters = "DEPLOY".split("");
-          const labelStrip = `<path d="${haloClippedStripPath("right", 100, 118, 4)}" fill="url(#haloPodLabelGrad)" stroke="#38bdf8" stroke-width="1.2" stroke-linejoin="round" />`;
-          const outerPod = `<path d="${haloClippedStripPath("right", 126, 156, 4.5)}" fill="rgba(10,16,28,0.86)" stroke="rgba(255,255,255,0.24)" stroke-width="1.15" stroke-linejoin="round" />`;
+          const labelStrip = `<path d="${haloClippedStripPath("right", 103, 129, 4.5)}" fill="url(#haloPodLabelGrad)" stroke="#38bdf8" stroke-width="1.2" stroke-linejoin="round" />`;
+          const outerPod = `<path d="${haloClippedStripPath("right", 139, 169, 4.5)}" fill="rgba(10,16,28,0.86)" stroke="rgba(255,255,255,0.24)" stroke-width="1.15" stroke-linejoin="round" />`;
           const textEls = letters.map((ch, idx) => {
-            const deg = -20 + idx * 8.0;
-            const rad = (deg * Math.PI) / 180;
-            const tx = cx + 109 * Math.cos(rad), ty = cy + 109 * Math.sin(rad);
-            return `<text x="${tx.toFixed(1)}" y="${(ty + 2.8).toFixed(1)}" text-anchor="middle" fill="#e0f2fe" font-family="'IBM Plex Mono', monospace" font-weight="800" font-size="7.6">${ch}</text>`;
+            const ty = 105 + idx * (86 / (letters.length - 1));
+            const dy = ty - cy;
+            const dx = Math.sqrt(Math.max(1, 116 * 116 - dy * dy));
+            const tx = cx + dx;
+            const skew = -(Math.atan2(dy, dx) * 180) / Math.PI;
+            return `<text x="0" y="0" transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)}) skewX(${skew.toFixed(1)})" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" fill-opacity="0.72" font-family="'IBM Plex Mono', monospace" font-weight="900" font-size="13">${ch}</text>`;
           }).join("");
           hRightPod.innerHTML = outerPod + labelStrip + textEls;
         }
@@ -1121,7 +1357,9 @@
 
         const hPaceRadial = document.getElementById("haloPaceRadialGroup");
         if (hPaceRadial) {
-          const litPace = state.timerRunning ? Math.max(2, Math.round(pct * 10)) : Math.max(1, Math.round(pct * 10));
+          const litPace = hasDuration
+            ? (state.timerRunning ? Math.max(2, Math.round(pct * 10)) : Math.max(1, Math.round(pct * 10)))
+            : 0;
           hPaceRadial.innerHTML = concentricBarsHtml("right", litPace, "#10b981", "#34d399");
         }
 
@@ -1130,7 +1368,7 @@
           const gearMap = { OVERTAKE: "8", BOOST: "7", CRUISE: "5", FUEL: "4", PREP: "3", COOLDOWN: "2", MEDIA: "1" };
           const activeGear = state.timerRunning ? (gearMap[modeKey] || "6") : "N";
           const gears = ["N", "1", "2", "3", "4", "5", "6", "7", "8"];
-          const p0 = { x: 744, y: 158 }, p1 = { x: 834, y: 180 }, p2 = { x: 916, y: 240 };
+          const p0 = { x: 744, y: 150 }, p1 = { x: 834, y: 162 }, p2 = { x: 916, y: 188 };
           hGearGrp.innerHTML = gears.map((g, i) => {
             const t = i / (gears.length - 1);
             const u = 1 - t;
@@ -1149,7 +1387,7 @@
 
         const shiftEl = document.getElementById("cockpitShiftLights");
         if (shiftEl) {
-        const litCount = state.timerRunning ? Math.max(1, Math.round(pct * 15)) : 0;
+        const litCount = (hasDuration && state.timerRunning) ? Math.max(1, Math.round(pct * 15)) : 0;
         shiftEl.innerHTML = Array.from({ length: 15 }, (_, idx) => {
           let cls = "shift-led";
           if (idx < litCount) {
@@ -1192,13 +1430,17 @@
         if (startPauseBtn) {
           startPauseBtn.textContent = state.timerRunning ? "❚❚" : "▶";
           startPauseBtn.classList.toggle("is-locked", !hasActiveTask);
+          startPauseBtn.disabled = !hasActiveTask;
           startPauseBtn.setAttribute("aria-disabled", hasActiveTask ? "false" : "true");
           startPauseBtn.title = hasActiveTask ? (state.timerRunning ? "Pause" : "Engage") : "Select a task card first";
         }
         const plusBtn = document.querySelector('[data-action="hud-add-5m"]');
         if (plusBtn) plusBtn.classList.toggle("is-locked", !hasActiveTask);
         const doneBtn = document.querySelector('[data-action="hud-complete-task"]');
-        if (doneBtn) doneBtn.classList.toggle("is-locked", !hasActiveTask);
+        if (doneBtn) {
+          doneBtn.classList.toggle("is-locked", !hasActiveTask);
+          doneBtn.disabled = !hasActiveTask;
+        }
         const startPauseLbl = document.getElementById("cockpitStartPauseLabel");
         if (startPauseLbl) startPauseLbl.textContent = state.timerRunning ? "PAUSE" : "ENGAGE";
         document.getElementById("railLiveDot").classList.toggle("active", state.timerRunning || state.sectorRecorderRunning);
@@ -1990,6 +2232,13 @@
         const schedRows = (() => {
           if (Array.isArray(task.schedules) && task.schedules.length > 0) {
             return task.schedules.map(sc => {
+              if (sc.anytime || sc.startHour === null || sc.startHour === undefined) {
+                return {
+                  id: sc.id,
+                  rangeText: "ANYTIME",
+                  repeatText: formatRepeatLabel(sc.freq, sc.days)
+                };
+              }
               const sH = Number(sc.startHour) || 0;
               const spanH = Math.max(1, Math.ceil((Number(sc.mins) || 60) / 60));
               const eH = (sH + spanH) % 24;
@@ -2109,7 +2358,7 @@
                 </div>
                 <div class="card-overview-actions">
                   <button type="button" class="card-cta-btn is-box-slot" data-action="circuit-slot-open-picker" data-task-id="${task.id}">
-                    <span class="card-cta-title">${assignedHours.length ? "TIME SLOT" : "REMINDER SLOT"}</span>
+                    <span class="card-cta-title">${schedRows.length ? "ADD SCHEDULE" : "CREATE SCHEDULE"}</span>
                     <span class="card-cta-arrow">→</span>
                   </button>
                 </div>
@@ -2125,7 +2374,7 @@
                     <span class="card-cta-arrow">${isQueued ? "✓" : "⚡"}</span>
                   </button>
                   <button type="button" class="card-cta-btn is-box-slot" data-action="circuit-slot-open-picker" data-task-id="${task.id}">
-                    <span class="card-cta-title">${assignedHours.length ? "TIME SLOT" : "PICK TIME SLOT"}</span>
+                    <span class="card-cta-title">${schedRows.length ? "ADD SCHEDULE" : "CREATE SCHEDULE"}</span>
                     <span class="card-cta-arrow">→</span>
                   </button>
                 </div>`;
@@ -2179,7 +2428,7 @@
           modalCard.innerHTML = `
             <div class="circuit-slot-header">
               <div style="display:flex; align-items:center; gap:10px;">
-                <div style="min-width:0;"><div class="mono-kicker" style="font-size:9.5px; letter-spacing:0.06em; margin-bottom:1px;">PICK TIME SLOT</div><h3 id="circuitSlotTitle" style="margin:0; font-family:var(--font-display); font-size:18px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(task.emoji || "🏁")} ${esc(getTaskRunTitle(task))}</h3></div>
+                <div style="min-width:0;"><div class="mono-kicker" style="font-size:9.5px; letter-spacing:0.06em; margin-bottom:1px;">CREATE SCHEDULE</div><h3 id="circuitSlotTitle" style="margin:0; font-family:var(--font-display); font-size:18px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(task.emoji || "🏁")} ${esc(getTaskRunTitle(task))}</h3></div>
               </div>
               <div style="display:flex; align-items:center; gap:8px;">
                 <button type="button" class="wiz-nav-btn" data-action="close-circuit-slot" aria-label="Close overlay" style="width:32px; height:32px; padding:0; justify-content:center;">✕</button>
@@ -2281,8 +2530,11 @@
               } else if (wiz === 3) {
                 stageHtml = `<div class="wiz-stage is-map-stage ${stageAnimCls}"><div class="circuit-slot-map-frame" style="flex-direction:column; align-items:stretch;">
                   <div class="circuit-slot-step3-head">
-                    <div class="circuit-slot-step-label"><span class="circuit-slot-step-num">3</span>${esc(assignedText)}</div>
-                    ${assignedHours.length ? `<button type="button" class="circuit-slot-subtle-btn" data-action="circuit-slot-clear-task" data-task-id="${task.id}">CLEAR</button>` : ""}
+                    <div class="circuit-slot-step-label"><span class="circuit-slot-step-num">3</span>${esc(slotOverlayState.pickedStartHour === "anytime" ? "ANYTIME (NO SPECIFIC TIME)" : assignedText)}</div>
+                    <div style="display:inline-flex; align-items:center; gap:6px;">
+                      <button type="button" class="circuit-slot-subtle-btn is-anytime-btn ${slotOverlayState.pickedStartHour === "anytime" ? "is-active" : ""}" data-action="circuit-slot-pick-anytime" data-task-id="${task.id}">ANYTIME</button>
+                      ${assignedHours.length ? `<button type="button" class="circuit-slot-subtle-btn" data-action="circuit-slot-clear-task" data-task-id="${task.id}">CLEAR</button>` : ""}
+                    </div>
                   </div>
                   <svg id="circuitSlotSvg" class="circuit-slot-svg" viewBox="56 -18 540 314" preserveAspectRatio="xMidYMid meet" aria-label="24-Hour Time Circuit Hour Picker">
                     <defs>

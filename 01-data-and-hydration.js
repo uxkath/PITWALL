@@ -1222,11 +1222,11 @@
               sectors: []
             }
           ],
-          activeTaskId: "t-ux-portfolio",
+          activeTaskId: null,
           activeSectorId: null,
           sectorRecorderRunning: false,
-          timerRemainingSec: 90 * 60,
-          timerInitialSec: 90 * 60,
+          timerRemainingSec: 20 * 60,
+          timerInitialSec: 20 * 60,
           timerRunning: false,
           radioIndex: 0,
           radioMinimized: true

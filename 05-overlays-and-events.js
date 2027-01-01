@@ -614,8 +614,12 @@ ${taskNames}` : ""}</title>
         const rechargeCard = isRechargeMode(chosenMode);
         const resolvedTab = rechargeCard ? "recovery" : "strategy";
         const existingTaskForDur = editingTaskId ? state.tasks.find(x => x.id === editingTaskId) : null;
-        const isFlexible = Boolean(existingTaskForDur ? existingTaskForDur.flexible : false);
-        const minutes = existingTaskForDur ? (Number(existingTaskForDur.minutes) || 30) : (rechargeCard ? 15 : 30);
+        const isFlexible = existingTaskForDur
+          ? Boolean(existingTaskForDur.flexible || !(Number(existingTaskForDur.minutes) > 0))
+          : true;
+        const minutes = existingTaskForDur
+          ? (isFlexible ? 0 : (Number(existingTaskForDur.minutes) || 0))
+          : 0;
         const lines = [
           document.getElementById("taskInputSector1")?.value || "",
           document.getElementById("taskInputSector2")?.value || "",
@@ -1840,11 +1844,14 @@ ${taskNames}` : ""}</title>
                 const days = Array.isArray(slotOverlayState.repeatDays) ? slotOverlayState.repeatDays.slice() : [];
                 const freq = slotOverlayState.repeatFreq || inferRepeatFreq(days);
                 const minsVal = Math.max(5, Number(slotOverlayState.mins) || Number(task.minutes) || 30);
-                if (typeof slotOverlayState.pickedStartHour === "number" && Number.isFinite(slotOverlayState.pickedStartHour)) {
-                  if (!Array.isArray(task.schedules)) task.schedules = [];
-                  const dayKey = days.slice().sort().join(",");
+                const pickedHr = slotOverlayState.pickedStartHour;
+                const isAnytime = pickedHr === "anytime" || (pickedHr == null && true);
+                if (!Array.isArray(task.schedules)) task.schedules = [];
+                const dayKey = days.slice().sort().join(",");
+                if (typeof pickedHr === "number" && Number.isFinite(pickedHr)) {
                   const dup = task.schedules.some(sc =>
-                    Number(sc.startHour) === slotOverlayState.pickedStartHour &&
+                    !sc.anytime &&
+                    Number(sc.startHour) === pickedHr &&
                     Number(sc.mins) === minsVal &&
                     (sc.freq || "none") === freq &&
                     (Array.isArray(sc.days) ? sc.days.slice().sort().join(",") : "") === dayKey
@@ -1852,14 +1859,31 @@ ${taskNames}` : ""}</title>
                   if (!dup) {
                     task.schedules.push({
                       id: `sch_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-                      startHour: slotOverlayState.pickedStartHour,
+                      startHour: pickedHr,
+                      anytime: false,
                       mins: minsVal,
                       freq,
                       days
                     });
                   }
-                  slotOverlayState.pickedStartHour = null;
+                } else if (isAnytime) {
+                  const dup = task.schedules.some(sc =>
+                    sc.anytime &&
+                    (sc.freq || "none") === freq &&
+                    (Array.isArray(sc.days) ? sc.days.slice().sort().join(",") : "") === dayKey
+                  );
+                  if (!dup) {
+                    task.schedules.push({
+                      id: `sch_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+                      startHour: null,
+                      anytime: true,
+                      mins: minsVal,
+                      freq,
+                      days
+                    });
+                  }
                 }
+                slotOverlayState.pickedStartHour = null;
                 task.repeat = freq === "none" ? { freq: "none", days: [] } : { freq, days };
               }
               saveState();
@@ -1891,8 +1915,10 @@ ${taskNames}` : ""}</title>
                 const idx = task.schedules.findIndex(sc => sc && sc.id === schedId);
                 if (idx >= 0) {
                   const sc = task.schedules[idx];
-                  clearStart = Number(sc.startHour);
-                  clearSpan = Math.max(1, Math.ceil((Number(sc.mins) || 60) / 60));
+                  if (!sc.anytime && sc.startHour !== null && sc.startHour !== undefined) {
+                    clearStart = Number(sc.startHour);
+                    clearSpan = Math.max(1, Math.ceil((Number(sc.mins) || 60) / 60));
+                  }
                   task.schedules.splice(idx, 1);
                 }
                 if (task.schedules.length === 0) {
@@ -2015,6 +2041,22 @@ ${taskNames}` : ""}</title>
               renderCircuitMap();
               openCircuitSlotOverlay(tId);
               showToast("REMOVED FROM CIRCUIT", { undo: true });
+            }
+            break;
+          }
+
+          case "circuit-slot-pick-anytime": {
+            e.stopPropagation();
+            const taskId = trigger.dataset.taskId;
+            if (taskId) {
+              slotOverlayState.pickedStartHour = "anytime";
+              GameSfx.tap();
+              if (slotOverlayState.mode === "plan") {
+                slotOverlayState.prevWizStep = Number(slotOverlayState.wizStep) || 3;
+                slotOverlayState.wizDir = "next";
+                slotOverlayState.wizStep = 4;
+              }
+              openCircuitSlotOverlay(taskId);
             }
             break;
           }
@@ -2283,8 +2325,9 @@ ${taskNames}` : ""}</title>
               if (chosen.sectors && chosen.sectors.length) state.activeSectorId = chosen.sectors[0].id;
               state.timerRunning = false;
               state.sectorRecorderRunning = false;
-              state.timerInitialSec = chosen.flexible ? 0 : chosen.minutes * 60;
-              state.timerRemainingSec = chosen.flexible ? 0 : chosen.minutes * 60;
+              const chosenHasDur = !chosen.flexible && Number(chosen.minutes) > 0;
+              state.timerInitialSec = chosenHasDur ? chosen.minutes * 60 : 0;
+              state.timerRemainingSec = chosenHasDur ? chosen.minutes * 60 : 0;
               saveState();
               renderCockpit();
             }
@@ -2323,7 +2366,8 @@ ${taskNames}` : ""}</title>
             if (cur) {
               state.timerRunning = false;
               state.sectorRecorderRunning = false;
-              const elapsedMins = cur.flexible
+              const curHasDur = !cur.flexible && Number(cur.minutes) > 0;
+              const elapsedMins = !curHasDur
                 ? Math.max(1, Math.round(state.timerRemainingSec / 60))
                 : Math.max(1, Math.round((state.timerInitialSec - state.timerRemainingSec) / 60) || cur.minutes);
               openActualTimeModal(cur.id, elapsedMins, null);
@@ -2339,7 +2383,8 @@ ${taskNames}` : ""}</title>
             GameSfx.tap();
             state.timerRunning = false;
             state.sectorRecorderRunning = false;
-            state.timerInitialSec = cur ? cur.minutes * 60 : 1200;
+            const curHasDur = Boolean(cur && !cur.flexible && Number(cur.minutes) > 0);
+            state.timerInitialSec = curHasDur ? cur.minutes * 60 : 0;
             state.timerRemainingSec = state.timerInitialSec;
             saveState();
             renderCockpit();
@@ -2540,7 +2585,7 @@ ${taskNames}` : ""}</title>
         };
 
         const concentricLiveBars = (side, litCount, fillOn, strokeOn) => {
-          const rIn = 129.5, rOut = 152.5;
+          const rIn = 142.5, rOut = 165.5;
           return Array.from({ length: 10 }, (_, idx) => {
             const yTop = 192.5 - idx * 10.1;
             const yBot = yTop + 7.2;
@@ -2586,7 +2631,7 @@ ${taskNames}` : ""}</title>
           dirty = true;
           lastCockpitSecTickMs = performance.now();
           const tickTask = getActiveTask();
-          if (tickTask && tickTask.flexible) {
+          if (tickTask && (tickTask.flexible || !(Number(tickTask.minutes) > 0))) {
             state.timerRemainingSec += 1;
           } else if (state.timerRemainingSec > 0) {
             state.timerRemainingSec -= 1;

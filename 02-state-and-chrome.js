@@ -69,10 +69,10 @@
               : [];
             merged.tasks = [...freshDefaults, ...customTasks];
             if (!merged.tasks.some(t => t.id === merged.activeTaskId)) {
-              merged.activeTaskId = "t-ux-portfolio";
+              merged.activeTaskId = null;
               merged.activeSectorId = null;
-              merged.timerRemainingSec = 90 * 60;
-              merged.timerInitialSec = 90 * 60;
+              merged.timerRemainingSec = 20 * 60;
+              merged.timerInitialSec = 20 * 60;
             }
             merged.premadeTasksV6 = true;
           }
@@ -348,7 +348,8 @@
       }
 
       function getActiveTask() {
-        return state.tasks.find(t => t.id === state.activeTaskId) || state.tasks[0] || null;
+        if (!state.activeTaskId) return null;
+        return state.tasks.find(t => t.id === state.activeTaskId) || null;
       }
 
       function getCompoundSetsUsed(compKey) {
